@@ -30,10 +30,7 @@ VIEWS.info=()=>{hdr('Info & Daten');const m=D.meta,mc=modCount();
  <button class="btn wide" data-act="orte"><span class="bt2">${ic('pin','s')} Orte und Positionen<small>für Karte und einheitliche Schreibweise</small></span></button></div></section>
  <details class="card"><summary>Daten pflegen und veröffentlichen</summary><div class="stack">
  <p class="muted" style="margin-top:0">Nur für die Person, die die Familiendaten pflegt.</p>
- <button class="btn pri wide" data-act="publish"><span class="bt2">${ic('lock','s')} Familiendatei erstellen<small>verschlüsselt, ohne private Einträge → „familie.json“ und neue Medienpakete zu GitHub hochladen</small></span></button>
- <button class="btn wide" data-act="backup"><span class="bt2">${ic('dl','s')} Sicherung speichern<small>alles inkl. Privatem, unverschlüsselt – nur für dich</small></span></button>
- <button class="btn wide" data-act="gedcom"><span class="bt2">${ic('dl','s')} GEDCOM exportieren<small>für Gramps, MyHeritage, Ancestry, webtrees … (ohne Fotos)</small></span></button>
- <p class="muted" style="font-size:.92rem">Hochladen: GitHub → Repository → „Add file“ → „Upload files“ → alle Dateien aus der Liste nach „Familiendatei erstellen“ hineinziehen (<code>familie.json</code> und ggf. <code>medien-….bin</code>) → „Commit“. Fehlt ein Medienpaket bei GitHub, wird es beim nächsten Erstellen automatisch neu angeboten. Alle bekommen die neue Version beim nächsten Öffnen.</p></div></details>
+ <button class="btn pri wide" data-act="online"><span class="bt2">${ic('cloud','s')} Online-Speicher${isAdmin()?' · verbunden':''}<small>${isAdmin()?'Änderungen werden automatisch verschlüsselt gespeichert':'GitHub-Token und Familien-Passwort einrichten'}</small></span></button></div></details>
  <section class="card"><h3>Familie</h3><div class="form"><label>Titel<input data-meta="titel" value="${esc(m.titel||'')}"></label><label>Untertitel<input data-meta="untertitel" value="${esc(m.untertitel||'')}" placeholder="z. B. Westfalen, seit 1771"></label>
  <label>Ausgangsperson für die Nummern<select data-meta="proband">${personOpts(m.proband)}</select><small>Eines der Geschwister – alle Geschwister bekommen 1a, 1b, 1c …</small></label>
  <label>Geschichte zum Wappen<select data-meta="wappenStory"><option value="">–</option>${D.geschichten.map(g=>`<option value="${g.id}" ${g.id===m.wappenStory?'selected':''}>${esc(g.titel)}</option>`).join('')}</select></label>
@@ -42,11 +39,11 @@ VIEWS.info=()=>{hdr('Info & Daten');const m=D.meta,mc=modCount();
  <label class="sw"><span>Ausgeblendete zeigen</span><input type="checkbox" data-tg="hidden" ${S.hidden?'checked':''}></label></div></section>
  <details class="card"><summary>Wie sicher ist das?</summary><div><ul class="use">
  <li>Die App selbst (Programmcode) ist öffentlich, enthält aber keine Familiendaten.</li>
- <li>Die Familiendatei liegt zwar öffentlich herunterladbar auf GitHub, ist aber mit AES-256 verschlüsselt. Ohne Passwort ist sie unlesbar – auch für GitHub.</li>
+ <li>Die Familiendaten liegen zwar öffentlich herunterladbar auf GitHub, ist aber mit AES-256 verschlüsselt. Ohne Passwort ist sie unlesbar – auch für GitHub.</li>
  <li>Die Sicherheit hängt am Passwort: kein „12345678“, sondern 4–5 zufällige Wörter, z. B. <em>Tanne Kompass Rübe Laterne</em>.</li>
  <li>Auf jedem Gerät liegen die Daten nach dem Öffnen unverschlüsselt im App-Speicher. Wer das entsperrte Gerät hat, sieht sie.</li>
  <li>Private Einträge (${ic('lock','s')}) verlassen das eigene Gerät nie – außer in der Sicherung.</li>
- <li>Wird das Passwort weitergegeben: neues Passwort wählen und neu hochladen. Alte Versionen bleiben in der GitHub-Historie mit dem alten Passwort lesbar.</li></ul>
+ <li>Jedes Foto und jede Aufnahme ist einzeln verschlüsselt. Nur wer das Familien-Passwort hat, bekommt die Schlüssel.</li><li>Passwort ändern sperrt neue Geräte aus; schon entsperrte Geräte behalten den Zugang. Alte Stände bleiben in der GitHub-Historie.</li></ul>
  <button class="btn wide ghost" data-act="forgetPw">Gespeichertes Passwort auf diesem Gerät löschen</button></div></details>
  <details class="card"><summary>Offline & Speicher</summary><div><p class="muted" id="mem">…</p><p class="muted">Am iPad die App über Safari → Teilen → „Zum Home-Bildschirm“ installieren, sonst kann Safari die Daten nach Wochen ohne Nutzung löschen.</p></div></details>
  <details class="card"><summary>Neu beginnen</summary><div class="stack"><button class="btn wide" data-act="reset" data-k="leer">Leere Familie anlegen</button><button class="btn wide" data-act="reset" data-k="demo">Beispieldaten laden</button><small>Beides ersetzt die Daten auf diesem Gerät.</small></div></details>
@@ -56,7 +53,7 @@ VIEWS.info=()=>{hdr('Info & Daten');const m=D.meta,mc=modCount();
  $$('[data-tg]').forEach(i=>i.addEventListener('change',()=>{S[i.dataset.tg]=i.checked;saveS()}))};
 ACT.set=({k,v})=>{S[k]=v;saveS();applyTheme();VIEWS.info()};
 const applyTheme=()=>{document.documentElement.dataset.theme=S.theme;$('meta[name=theme-color]').content=S.theme==='dark'?'#161F19':'#F2F5EE'};
-ACT.forgetPw=async()=>{await DB.del('kv','pw');toast('Passwort gelöscht')};
+ACT.forgetPw=async()=>{await DB.del('kv','pw');await DB.del('kv','dek');SY.dek=null;toast('Passwort gelöscht')};
 
 /* ---------- Verschlüsselung, Dateien ---------- */
 const b64=buf=>{const b=new Uint8Array(buf);let s='';for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode.apply(null,b.subarray(i,i+32768));return btoa(s)};
@@ -239,20 +236,3 @@ function printHeft(o){const ok=p=>p&&vis(p.id)&&(o.priv||!p.privat);const m=D.me
  const done=()=>{document.documentElement.dataset.theme=th;pr.innerHTML='';window.removeEventListener('afterprint',done)};window.addEventListener('afterprint',done);
  setTimeout(()=>window.print(),300)}
 
-/* ---------- Start ---------- */
-document.addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(a&&!a.disabled){if(a.tagName!=='IMG')e.preventDefault();const f=ACT[a.dataset.act];if(f)f({...a.dataset},a,e);return}
- const g=e.target.closest('[data-go]');if(g){e.preventDefault();if(location.hash===g.dataset.go)route();else location.hash=g.dataset.go}});
-$('#back').addEventListener('click',()=>history.length>1?history.back():(location.hash='#start'));
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#ov').classList.contains('open'))return closeSheet();
- if(['INPUT','TEXTAREA','SELECT'].includes((e.target.tagName||''))||$('#ov').classList.contains('open')||!PZ||!['baum','zeit'].includes(CUR.r))return;
- if(e.key==='+'||e.key==='='){PZ.zoom(1.25);e.preventDefault()}else if(e.key==='-'){PZ.zoom(1/1.25);e.preventDefault()}else if(e.key==='0'){PZ.fit();e.preventDefault()}
- else{const st=e.shiftKey?240:90,d={ArrowLeft:[st,0],ArrowRight:[-st,0],ArrowUp:[0,st],ArrowDown:[0,-st]}[e.key];if(d){PZ.pan(...d);e.preventDefault()}}});
-window.addEventListener('hashchange',route);
-let rT,lw=innerWidth;window.addEventListener('resize',()=>{if(Math.abs(innerWidth-lw)<40)return;lw=innerWidth;clearTimeout(rT);rT=setTimeout(()=>{if(['baum','zeit'].includes(CUR.r)&&!$('#ov').classList.contains('open'))VIEWS[CUR.r]()},250)});
-(async function init(){applyTheme();
- try{await DB.open();D=await DB.get('kv','dataset');for(const[k,v]of await DB.all('media'))MEDIA.set(k,v)}catch(e){DB.ok=false;toast('Kein dauerhafter Speicher verfügbar')}
- if(!D){const o=await beispielDaten();D={meta:{...o.meta},personen:o.personen,geschichten:o.geschichten,fakten:o.fakten||[],orte:o.orte||[],geloescht:[]};for(const[k,v]of Object.entries(o.media||{}))MEDIA.set(k,v);
-  if(DB.ok){await saveD();for(const[k,v]of MEDIA)await DB.put('media',k,v)}}
- D.geloescht=D.geloescht||[];D.fakten=D.fakten||[];D.orte=D.orte||[];S.collapsed=S.collapsed||[];if(S.orient==='h'&&S.tview==='baum')S.tview='seitlich';delete S.orient;saveS();index();route();
- if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js',{scope:'./'}).catch(()=>{});
- remoteCheck(false)})();
