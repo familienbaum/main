@@ -19,7 +19,8 @@ ACT.pmenu=({id})=>{const p=P.get(id);sheet(`<h3>${esc(nm(p))}</h3><div class="me
  <button class="btn wide" data-act="editPerson" data-id="${id}">${ic('edit','s')} Bearbeiten</button>
  <button class="btn wide" data-act="addFotoP" data-id="${id}">${ic('camera','s')} Foto hinzufügen</button>
  <button class="btn wide" data-act="recordFor" data-id="${id}">${ic('mic','s')} Erzählung aufnehmen</button>
- <button class="btn wide" data-act="setProband" data-id="${id}">${ic('target','s')} Ausgangsperson für die Nummern</button>
+ <button class="btn wide" data-act="ichBin" data-id="${S.ichBin===id?'':id}">${ic('target','s')} ${S.ichBin===id?'Nicht mehr aus meiner Sicht':'Das bin ich (nur dieses Gerät)'}</button>
+ <button class="btn wide" data-act="setProband" data-id="${id}">${ic('target','s')} Ausgangsperson für alle</button>
  <button class="btn wide" data-act="toggleHide" data-id="${id}">${ic('eyeoff','s')} ${p.versteckt?'Wieder einblenden':'Ausblenden'}</button>
  <button class="btn wide ghost" data-act="delPerson" data-id="${id}" style="color:var(--bad)">${ic('close','s')} Löschen</button></div>`)};
 ACT.gmenu=({id})=>{const g=G.get(id);sheet(`<h3>${esc(g.titel)}</h3><div class="menu">
