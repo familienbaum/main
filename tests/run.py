@@ -1,0 +1,204 @@
+"""Browser-Tests der Stammbaum-App mit simuliertem GitHub (API + Pages).
+
+Aufruf (im Repository-Ordner):  python tests/run.py
+Benötigt: pip install playwright && playwright install chromium
+Bildschirmfotos landen in tests/out/ (nicht im Repository).
+"""
+import base64, hashlib, json, os, re, subprocess, sys, threading, time, uuid
+from playwright.sync_api import sync_playwright
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, 'tests', 'out'); os.makedirs(OUT, exist_ok=True)
+PORT = 8137; BASE = f'http://localhost:{PORT}/'
+OWNER, REPO_NAME, TOKEN, PW, PW2 = 'familienbaum', 'main', 'tok-123', 'Tanne Kompass Rübe', 'Laterne Wolke Birne'
+
+# ---------- simuliertes GitHub ----------
+REPO = {}            # Pfad -> bytes (Stand des Branches main)
+BLOBS, TREES, COMMITS = {}, {}, {}
+HEAD = {'sha': None}; STATS = {'commits': 0}
+
+def _init_repo():
+    t = 't0'; TREES[t] = {}; c = 'c0'; COMMITS[c] = {'tree': t}; HEAD['sha'] = c
+_init_repo()
+
+def gh_handler(route, request):
+    url = request.url; m = re.match(r'https://api\.github\.com/repos/([^/]+)/([^/?]+)/?([^?]*)', url)
+    auth = request.headers.get('authorization', '')
+    def send(status, body=None, raw=None):
+        h = {'Access-Control-Allow-Origin': '*'}
+        if raw is not None: return route.fulfill(status=status, body=raw, headers=h, content_type='application/octet-stream')
+        return route.fulfill(status=status, body=json.dumps(body or {}), headers=h, content_type='application/json')
+    if request.method == 'OPTIONS': return send(204)
+    if not m or (m.group(1), m.group(2)) != (OWNER, REPO_NAME): return send(404, {'message': 'Not Found'})
+    if auth != 'Bearer ' + TOKEN: return send(401, {'message': 'Bad credentials'})
+    path = m.group(3); meth = request.method
+    body = json.loads(request.post_data) if request.post_data else {}
+    if path == '': return send(200, {'default_branch': 'main', 'permissions': {'push': True}})
+    if path.startswith('contents/'):
+        p = path[len('contents/'):]
+        if p not in REPO: return send(404, {'message': 'Not Found'})
+        return send(200, raw=REPO[p])
+    if path == 'git/ref/heads/main': return send(200, {'object': {'sha': HEAD['sha']}})
+    if path.startswith('git/commits/') and meth == 'GET': return send(200, {'tree': {'sha': COMMITS[path.split('/')[-1]]['tree']}})
+    if path == 'git/blobs':
+        sha = uuid.uuid4().hex; BLOBS[sha] = base64.b64decode(body['content']); return send(201, {'sha': sha})
+    if path == 'git/trees':
+        t = dict(TREES[body['base_tree']])
+        for e in body['tree']: t[e['path']] = BLOBS[e['sha']]
+        sha = uuid.uuid4().hex; TREES[sha] = t; return send(201, {'sha': sha})
+    if path == 'git/commits' and meth == 'POST':
+        sha = uuid.uuid4().hex; COMMITS[sha] = {'tree': body['tree'], 'parent': body['parents'][0], 'msg': body['message']}; return send(201, {'sha': sha})
+    if path == 'git/refs/heads/main' and meth == 'PATCH':
+        c = COMMITS[body['sha']]
+        if c['parent'] != HEAD['sha']: return send(422, {'message': 'not fast forward'})
+        HEAD['sha'] = body['sha']; REPO.clear(); REPO.update(TREES[c['tree']]); STATS['commits'] += 1
+        return send(200, {'object': {'sha': body['sha']}})
+    return send(404, {'message': 'unbekannt ' + path})
+
+def pages_handler(route, request):  # GitHub Pages liefert den Stand des Branches
+    p = request.url.split(BASE, 1)[1].split('?')[0]
+    if p in REPO: return route.fulfill(status=200, body=REPO[p], content_type='application/octet-stream')
+    return route.fulfill(status=404, body='nicht gefunden')
+
+# ---------- Testrahmen ----------
+OK = []; FAIL = []
+def check(name, cond, info=''):
+    (OK if cond else FAIL).append(name); print(('  ok   ' if cond else '  FEHLT ') + name + (f'  [{info}]' if info and not cond else ''))
+
+def neues_geraet(browser, art='laptop'):
+    opt = dict(viewport={'width': 1366, 'height': 800}) if art == 'laptop' else \
+        dict(viewport={'width': 820, 'height': 1180}, has_touch=True, is_mobile=True,
+             user_agent='Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1')
+    ctx = browser.new_context(service_workers='block', **opt)
+    ctx.route('https://api.github.com/**', gh_handler)
+    ctx.route(re.compile(r'^http://localhost:\d+/(data|medien)/.*'), pages_handler)
+    pg = ctx.new_page(); pg.fehler = []
+    pg.on('pageerror', lambda e: pg.fehler.append(str(e)))
+    pg.goto(BASE); pg.wait_for_function('typeof D==="object"&&D&&typeof syncDown==="function"'); pg.wait_for_timeout(400)
+    return ctx, pg
+
+def dialog(pg, werte, knopf='[data-r="1"]'):
+    pg.wait_for_selector('.sheet input', timeout=8000)
+    for name, v in werte.items(): pg.fill(f'.sheet input[name="{name}"]', v)
+    pg.click(f'.sheet {knopf}')
+
+def warte(pg, js, ms=15000): pg.wait_for_function(js, timeout=ms)
+
+def online(pg):
+    pg.evaluate("location.hash='#info'"); pg.wait_for_timeout(300)
+    pg.evaluate("document.querySelectorAll('details').forEach(d=>d.open=true)"); pg.click('[data-act="online"]')
+
+def personen(pg): return pg.evaluate('D.personen.length')
+
+def main():
+    srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(PORT), '-d', ROOT], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(1)
+    try:
+        with sync_playwright() as pw:
+            b = pw.chromium.launch()
+            print('1. Start ohne Online-Daten')
+            ctx0, pg0 = neues_geraet(b, 'ipad')
+            check('Beispielfamilie lädt', personen(pg0) == 26)
+            check('keine Fehler', not pg0.fehler, pg0.fehler)
+            for r in ['baum', 'personen', 'geschichten', 'zeit', 'info']:
+                pg0.evaluate(f"location.hash='#{r}'"); pg0.wait_for_timeout(300)
+            check('alle Ansichten ohne Fehler', not pg0.fehler, pg0.fehler)
+            pg0.screenshot(path=f'{OUT}/ipad-info.png'); ctx0.close()
+
+            print('2. Admin richtet ein (Laptop)')
+            ctxA, A = neues_geraet(b)
+            A.evaluate("(async()=>{const o=await beispielDaten();delete o.meta.demo;await loadDataset(o);D.meta.demo=false;delete D.meta.demo;await saveD();index();route()})()")
+            A.wait_for_timeout(300)
+            npriv = A.evaluate('D.personen.filter(p=>p.privat).length'); nmed = A.evaluate('usedMedia(D.personen.filter(p=>!p.privat),D.geschichten.filter(g=>!g.privat),D.meta).size')
+            online(A)
+            dialog(A, {'owner': OWNER, 'repo': REPO_NAME, 'token': 'falsch'}, '[data-o="verbinden"]'); A.wait_for_timeout(500)
+            check('falscher Token wird abgelehnt', A.evaluate('!isAdmin()') and 'data/zugang.json' not in REPO)
+            A.fill('.sheet input[name="token"]', TOKEN); A.click('.sheet [data-o="verbinden"]')
+            dialog(A, {'a': PW, 'b': PW})
+            warte(A, "document.querySelector('#sync').textContent.includes('Gespeichert')", 30000)
+            check('zugang.json, familie.enc, stand.json angelegt', all(k in REPO for k in ['data/zugang.json', 'data/familie.enc', 'data/stand.json']))
+            med = [k for k in REPO if k.startswith('medien/')]
+            check(f'Medien einzeln hochgeladen ({len(med)}/{nmed})', len(med) == nmed and nmed > 0)
+            alles = b''.join(REPO.values())
+            check('nichts im Klartext (Namen, Passwort)', b'Lindhorst' not in alles and PW.encode() not in alles and b'Heinrich' not in alles)
+            check('ein Commit pro Speichern', STATS['commits'] == 2, STATS)
+            check('Token gemerkt', A.evaluate('isAdmin()'))
+
+            print('3. Familie öffnet (iPad, ohne Token)')
+            ctxF, F = neues_geraet(b, 'ipad')
+            dialog(F, {'pw': 'falsches Passwort'}); F.wait_for_timeout(600)
+            check('falsches Passwort wird abgelehnt', F.evaluate('!!document.querySelector(".sheet input[name=pw]")'))
+            F.fill('.sheet input[name="pw"]', PW); F.click('.sheet [data-r="1"]')
+            warte(F, '!D.meta.demo&&D.meta.stand')
+            check(f'Familie sieht alle außer Privatem ({personen(F)})', personen(F) == 26 - npriv)
+            check('private Einträge fehlen', F.evaluate('D.personen.every(p=>!p.privat)&&D.geschichten.every(g=>!g.privat)'))
+            check(f'alle Medien geladen ({F.evaluate("MEDIA.size")})', F.evaluate('MEDIA.size') == nmed)
+            check('Bilder anzeigbar', F.evaluate("[...MEDIA.values()].some(m=>(m.src||'').startsWith('data:image'))"))
+            F.evaluate("location.hash='#baum'"); F.wait_for_timeout(600); F.screenshot(path=f'{OUT}/ipad-familie-baum.png')
+            check('Familie: keine Fehler', not F.fehler, F.fehler)
+
+            print('4. Admin ändert → Familie automatisch aktuell')
+            stand1 = json.loads(REPO['data/stand.json'])['stand']
+            A.evaluate("(async()=>{const p=D.personen.find(p=>!p.privat&&p.vorname);p.vorname='Testname';p._mod='geändert';await saveD();index()})()")
+            check('Status zeigt ungespeicherte Änderung', 'gleich' in A.text_content('#sync'))
+            warte(A, "document.querySelector('#sync').textContent.includes('Gespeichert')", 30000)
+            check('neuer Stand online', json.loads(REPO['data/stand.json'])['stand'] > stand1)
+            check('Änderungsmarker nach dem Speichern weg', A.evaluate('D.personen.every(p=>!p._mod)'))
+            check('private Einträge bleiben beim Admin', A.evaluate('D.personen.filter(p=>p.privat).length') == npriv)
+            F.evaluate("SY.last=0;Object.defineProperty(document,'visibilityState',{value:'visible',configurable:true});document.dispatchEvent(new Event('visibilitychange'))")
+            warte(F, "D.personen.some(p=>p.vorname==='Testname')")
+            check('Familie hat neuen Namen ohne eigenes Zutun', True)
+            check('keine Medien doppelt hochgeladen', len([k for k in REPO if k.startswith('medien/')]) == nmed)
+
+            print('5. Neues Foto')
+            A.evaluate("(async()=>{const c=document.createElement('canvas');c.width=c.height=8;const src=c.toDataURL('image/png');const id=nextId('m',MEDIA.keys());await putMedia(id,{src,caption:'Test',name:'t.png'});const p=D.personen.find(p=>!p.privat);p.fotos=[...(p.fotos||[]),id];await saveD()})()")
+            warte(A, "document.querySelector('#sync').textContent.includes('Gespeichert')", 30000)
+            check('nur das neue Foto hochgeladen', len([k for k in REPO if k.startswith('medien/')]) == nmed + 1)
+            F.evaluate("SY.last=0;document.dispatchEvent(new Event('visibilitychange'))")
+            warte(F, f'MEDIA.size==={nmed + 1}')
+            check('Familie bekommt das neue Foto', True)
+
+            print('6. Offline speichern, später nachholen')
+            ctxA.set_offline(True)
+            A.evaluate("(async()=>{D.personen.find(p=>p.vorname==='Testname').beruf='Offline-Beruf';await saveD()})()")
+            A.evaluate('clearTimeout(SY.plan);syncUp()'); A.wait_for_timeout(400)
+            check('offline: Hinweis statt Fehler', 'Offline' in A.text_content('#sync'), A.text_content('#sync'))
+            ctxA.set_offline(False); A.evaluate("dispatchEvent(new Event('online'))")
+            warte(A, "document.querySelector('#sync').textContent.includes('Gespeichert')", 30000)
+            ctxX, X = neues_geraet(b); dialog(X, {'pw': PW}); warte(X, '!D.meta.demo&&D.meta.stand')
+            check('Offline-Änderung kommt online an', X.evaluate("D.personen.some(p=>p.beruf==='Offline-Beruf')")); ctxX.close()
+
+            print('7. Zweites Admin-Gerät (iPad)')
+            ctxB, B2 = neues_geraet(b, 'ipad')
+            B2.click('.sheet [data-r="0"]')  # Familien-Abfrage beim Start abbrechen
+            online(B2)
+            dialog(B2, {'owner': OWNER, 'repo': REPO_NAME, 'token': TOKEN}, '[data-o="verbinden"]'); dialog(B2, {'pw': PW})
+            warte(B2, '!D.meta.demo&&D.meta.stand')
+            check('iPad-Admin lädt Daten', personen(B2) == 26 - npriv)
+            B2.evaluate("(async()=>{D.personen.find(p=>p.vorname==='Testname').notiz='vom iPad';await saveD()})()")
+            warte(B2, "document.querySelector('#sync').textContent.includes('Gespeichert')", 30000)
+            A.evaluate("(async()=>{D.orte.push({id:'o99',name:'Laptopdorf',_mod:'neu'});await saveD()})()")
+            warte(A, "document.querySelector('#sync').textContent.includes('Gespeichert')", 30000)
+            check('Laptop übernimmt iPad-Änderung vor dem Speichern', A.evaluate("D.personen.some(p=>p.notiz==='vom iPad')"))
+            check('Laptop behält eigene Änderung', A.evaluate("D.orte.some(o=>o.name==='Laptopdorf')"))
+            check('Laptop behält Privates', A.evaluate('D.personen.filter(p=>p.privat).length') == npriv)
+            check('Admin-Geräte: keine Fehler', not A.fehler and not B2.fehler, A.fehler + B2.fehler)
+
+            print('8. Passwort ändern')
+            online(A); A.click('.sheet [data-o="pw"]')
+            dialog(A, {'a': PW2, 'b': PW2}); warte(A, "document.querySelector('#sync').textContent.includes('Passwort geändert')")
+            F.evaluate("SY.last=0;document.dispatchEvent(new Event('visibilitychange'))"); F.wait_for_timeout(800)
+            check('entsperrtes Gerät behält Zugang', not F.evaluate('!!document.querySelector(".sheet input[name=pw]")'))
+            ctxN, N = neues_geraet(b, 'ipad'); dialog(N, {'pw': PW}); N.wait_for_timeout(600)
+            check('altes Passwort geht auf neuem Gerät nicht', N.evaluate('!!document.querySelector(".sheet input[name=pw]")'))
+            N.fill('.sheet input[name="pw"]', PW2); N.click('.sheet [data-r="1"]'); warte(N, '!D.meta.demo&&D.meta.stand')
+            check('neues Passwort geht', personen(N) == 26 - npriv)
+            check('Familie: keine Fehler', not F.fehler and not N.fehler, F.fehler + N.fehler)
+            b.close()
+    finally:
+        srv.kill()
+    print(f'\n{len(OK)} ok, {len(FAIL)} fehlen' + (': ' + ', '.join(FAIL) if FAIL else ''))
+    sys.exit(1 if FAIL else 0)
+
+if __name__ == '__main__':
+    main()
