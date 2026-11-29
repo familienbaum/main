@@ -9,7 +9,7 @@ ACT.gsort=()=>{S.gsort=S.gsort==='jahr'?'neu':'jahr';saveS();VIEWS.geschichten()
 
 /* ---------- Info & Daten ---------- */
 const modCount=()=>D.personen.filter(p=>p._mod).length+D.geschichten.filter(g=>g._mod).length+D.fakten.filter(f=>f._mod).length+D.orte.filter(o=>o._mod).length+D.geloescht.length;
-let RSTAT=null;const REMOTE='familie.json';
+let RSTAT=null;
 const fmtStand=s=>s?new Date(s).toLocaleDateString('de-DE',{day:'numeric',month:'long',year:'numeric'}):'';
 VIEWS.info=()=>{hdr('Info & Daten');const m=D.meta,mc=modCount();
  const seg=(k,opts)=>`<div class="seg">${opts.map(([v,l])=>`<button class="${S[k]===v?'on':''}" data-act="set" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
@@ -24,7 +24,7 @@ VIEWS.info=()=>{hdr('Info & Daten');const m=D.meta,mc=modCount();
  <div class="stats"><div><b>${D.personen.length}</b>Personen</div><div><b>${D.geschichten.length}</b>Geschichten</div><div><b>${MEDIA.size}</b>Medien</div><div><b>${mc}</b>eigene Änderungen</div></div>
  <div class="stack">${online?`<button class="btn wide" data-act="remote"><span class="bt2">${ic('cloud','s')} Nach neuen Familiendaten suchen<small>passiert auch automatisch beim Öffnen</small></span></button>`:''}
  <button class="btn wide" data-act="expMod" ${mc?'':'disabled'}><span class="bt2">${ic('share','s')} Meine Änderungen senden (${mc})<small>per WhatsApp, Mail … an die Person, die die Daten pflegt</small></span></button>
- <button class="btn wide" data-act="imp"><span class="bt2">${ic('ul','s')} Datei öffnen<small>Sicherung, Änderungen oder Familiendatei</small></span></button>
+ <button class="btn wide" data-act="imp"><span class="bt2">${ic('ul','s')} Datei öffnen<small>Sicherung oder Änderungen</small></span></button>
  <button class="btn wide" data-act="heft"><span class="bt2">${ic('book','s')} Heft erstellen<small>drucken oder als PDF speichern</small></span></button></div></section>
  <section class="card"><h3>Forschung</h3><div class="stack"><button class="btn wide" data-go="#fragen"><span class="bt2">${ic('q','s')} Frage Zeitzeugen<small>offene Fragen nach Familienseite und Generation – zum Teilen oder Vorlesen</small></span></button>
  <button class="btn wide" data-act="orte"><span class="bt2">${ic('pin','s')} Orte und Positionen<small>für Karte und einheitliche Schreibweise</small></span></button></div></section>
@@ -73,24 +73,8 @@ ACT.forgetPw=async()=>{await DB.del('kv','pw');await DB.del('kv','dek');SY.dek=n
 /* ---------- Verschlüsselung, Dateien ---------- */
 const b64=buf=>{const b=new Uint8Array(buf);let s='';for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode.apply(null,b.subarray(i,i+32768));return btoa(s)};
 const unb64=s=>{const t=atob(s),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);return u};
+/* Schlüssel aus Passwort (PBKDF2-SHA256) – genutzt vom Online-Speicher */
 async function keyFrom(pw,salt,iter){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
-async function encrypt(obj,pw){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),iter=600000,key=await keyFrom(pw,salt,iter);
- const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(obj)));return{format:'stammbaum-verschluesselt',v:1,iter,salt:b64(salt),iv:b64(iv),data:b64(ct)}}
-/* Medienpakete: Fotos/Audio getrennt von familie.json, binär verschlüsselt (STB1 | Salt 16 | IV 12 | Daten) */
-async function encryptBin(obj,pw){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),key=await keyFrom(pw,salt,600000);
- const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(obj))));const u=new Uint8Array(32+ct.length);u.set([83,84,66,49]);u.set(salt,4);u.set(iv,20);u.set(ct,32);return new Blob([u],{type:'application/octet-stream'})}
-async function decryptBin(u,pw){if(String.fromCharCode(...u.subarray(0,4))!=='STB1')throw new Error('Format');const key=await keyFrom(pw,u.subarray(4,20),600000);
- return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.subarray(20,32)},key,u.subarray(32))))}
-const PACKMAX=18e6;/* < 25 MB Browser-Upload-Grenze von GitHub */
-/* lädt fehlende Medien aus den Paketen; gibt die Namen nicht erreichbarer Pakete zurück (Familie öffnet trotzdem) */
-async function packMedia(data,pw){const miss=[];if(!data.pakete)return miss;const need=usedMedia(data.personen||[],data.geschichten||[],data.meta),m=data.media||{};
- for(const id of need)if(!m[id]&&MEDIA.has(id))m[id]=MEDIA.get(id);
- for(const pk of data.pakete){if(!pk.ids.some(id=>need.has(id)&&!m[id]))continue;toast('Lade Medien …');
-  try{const r=await fetch(pk.name,{cache:'no-cache'});if(!r.ok)throw 0;const obj=await decryptBin(new Uint8Array(await r.arrayBuffer()),pw);
-   for(const id of pk.ids)if(need.has(id)&&!m[id]&&obj[id])m[id]=obj[id]}catch(e){miss.push(pk.name)}}
- data.media=m;await DB.put('kv','pakete',data.pakete);return miss}
-const missMsg=miss=>`Fotos/Audios fehlen noch – bei GitHub fehlt: ${miss.join(', ')}`;
-async function decrypt(o,pw){const key=await keyFrom(pw,unb64(o.salt),o.iter);const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(o.iv)},key,unb64(o.data));return JSON.parse(new TextDecoder().decode(pt))}
 const slug=s=>String(s||'familie').toLowerCase().replace(/[äöüß]/g,c=>({ä:'ae',ö:'oe',ü:'ue',ß:'ss'}[c])).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const today=()=>new Date().toISOString().slice(0,10);
 const strip=r=>{const c={...r};delete c._mod;return c};
@@ -104,36 +88,7 @@ async function buildFile(family){const ps=D.personen.filter(p=>!(family&&p.priva
 async function saveFile(name,text,share){const blob=text instanceof Blob?text:new Blob([text],{type:'application/json'});
  if(share&&navigator.canShare){const file=new File([blob],name,{type:blob.type});if(navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name});return true}catch(e){if(e.name==='AbortError')return false}}}
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},3000);return true}
-async function saveFiles(list,share){if(list.length===1)return saveFile(list[0][0],list[0][1],share);
- if(share&&navigator.canShare){const files=list.map(([n,b])=>new File([b],n,{type:b.type}));if(navigator.canShare({files})){try{await navigator.share({files});return true}catch(e){if(e.name==='AbortError')return false}}}
- for(const[n,b]of list){await saveFile(n,b,false);await new Promise(r=>setTimeout(r,700))}return true}
-function uploadSheet(files,big){const mb=b=>(b.size/1e6).toFixed(1).replace('.',',')+' MB';
- const s=sheet(`<div class="shead"><h3>${ic('lock','s')} Dateien für GitHub</h3><button class="ib" data-act="close" aria-label="Schließen">${ic('close')}</button></div>
- <p class="muted" style="margin-top:0">Jede Datei einzeln speichern (antippen), dann alle zusammen bei GitHub → „Add file“ → „Upload files“ hineinziehen → „Commit“.</p>
- ${files.map(([n,b],i)=>`<button class="btn wide" data-f="${i}"><span class="bt2">${ic('dl','s')} ${esc(n)}<small>${mb(b)}${n===REMOTE?' – Familiendaten (Text)':' – Fotos/Audios'}</small></span></button>`).join('')}
- ${big.length?`<p class="muted" style="color:var(--bad)">Größer als 24 MB: ${esc(big.join(', '))} – GitHub nimmt das im Browser nicht an. Großes Video kürzen und neu erstellen.</p>`:''}
- ${files.length>1&&navigator.canShare?`<button class="btn ghost wide" data-f="all">Alle teilen (Handy)</button>`:''}`);
- s.addEventListener('click',async ev=>{const f=ev.target.closest('[data-f]');if(!f)return;
-  if(f.dataset.f==='all'){await saveFiles(files,true);return}const[n,b]=files[+f.dataset.f];if(await saveFile(n,b,false)){f.classList.add('done');f.querySelector('small').textContent='✓ gespeichert'}})}
 ACT.backup=async()=>{toast('Sicherung wird erstellt …');saveFile(`${slug(D.meta.titel)}-sicherung-${today()}.json`,JSON.stringify(await buildFile(false)),false)};
-ACT.publish=async()=>{const stored=await DB.get('kv','pw');
- const r=await ask({title:'Familiendatei erstellen',text:'Verschlüsselt mit diesem Passwort. Die Familie braucht es einmal pro Gerät. Private Einträge bleiben draußen.',fields:stored?[{name:'a',label:'Passwort',type:'password',value:stored}]:[{name:'a',label:'Passwort (4–5 Wörter)',type:'password'},{name:'b',label:'Wiederholen',type:'password'}],ok:'Erstellen'});
- if(!r)return;if(r.a.length<10)return toast('Bitte ein längeres Passwort (mind. 10 Zeichen)');if(!stored&&r.a!==r.b)return toast('Passwörter stimmen nicht überein');
- toast('Verschlüssele …');const stand=new Date().toISOString();const f=await buildFile(true);f.meta.stand=stand;
- /* nur neue Medien kommen in ein neues Paket; vorhandene Pakete bleiben bei GitHub */
- let reg=(await DB.get('kv','pakete'))||[];
- if(reg.length&&location.protocol.startsWith('http')){toast('Prüfe Medienpakete bei GitHub …');const ok=[];/* fehlt ein Paket online, wird es neu erstellt */
-  for(const pk of reg){let keep=true;try{const x=await fetch(pk.name,{method:'HEAD',cache:'no-store'});if(x.status===404)keep=false}catch(e){}if(keep)ok.push(pk)}reg=ok}
- const known=new Set(reg.flatMap(p=>p.ids)),neu=Object.keys(f.media).filter(id=>!known.has(id));
- const chunks=[];let cur=null;for(const id of neu){const sz=(f.media[id].src||'').length;if(!cur||cur.sz+sz>PACKMAX)chunks.push(cur={ids:[],sz:0});cur.ids.push(id);cur.sz+=sz}
- let nr=reg.reduce((a,p)=>Math.max(a,+(p.name.match(/\d+/)||[0])[0]),0);const out=[];
- for(const c of chunks){const name=`medien-${String(++nr).padStart(3,'0')}.bin`,obj={};c.ids.forEach(id=>obj[id]=f.media[id]);const b=await encryptBin(obj,r.a);out.push([name,b]);reg.push({name,ids:c.ids})}
- f.pakete=reg;f.media={};const enc=await encrypt(f,r.a);
- const files=[[REMOTE,new Blob([JSON.stringify({format:enc.format,stand,...enc})],{type:'application/json'})],...out];
- const big=files.filter(([,b])=>b.size>24e6).map(([n])=>n);
- await DB.put('kv','pakete',reg);uploadSheet(files,big);
- await DB.put('kv','pw',r.a);D.personen.forEach(p=>delete p._mod);D.geschichten.forEach(g=>delete g._mod);D.fakten.forEach(f=>delete f._mod);D.orte.forEach(o=>delete o._mod);delete D.meta._mod;D.geloescht=[];D.meta.stand=stand;delete D.meta.demo;await saveD();index();rerender();
- };
 ACT.expMod=async()=>{const ps=D.personen.filter(p=>p._mod),gs=D.geschichten.filter(g=>g._mod),fs=D.fakten.filter(f=>f._mod),os=D.orte.filter(x=>x._mod);
  const o={format:'stammbaum-aenderungen',v:4,erstellt:today(),familie:D.meta.titel,basis:D.meta.stand||null,personen:ps,geschichten:gs,fakten:fs,orte:os,geloescht:D.geloescht};
  const txt=JSON.stringify(o,null,1);const mids=usedMedia(ps,gs,null);
@@ -150,10 +105,6 @@ function upsertAll(ps,gs,fs,dels,os=[]){/* fügt Datensätze ein; neue ids, die 
   else if(i>=0)list[i]=r;else list.push(r)}
  const del=new Set(dels||[]);D.personen=D.personen.filter(p=>!del.has(p.id));D.geschichten=D.geschichten.filter(g=>!del.has(g.id));D.fakten=D.fakten.filter(f=>!del.has(f.id));D.orte=D.orte.filter(x=>!del.has(x.id));return del}
 ACT.imp=async()=>{const[f]=await pickFiles('.json,application/json');if(!f)return;let o;try{o=JSON.parse(await f.text())}catch(e){return toast('Keine gültige Datei')}
- if(o.format==='stammbaum-verschluesselt'){const stored=await DB.get('kv','pw');let data=null;if(stored)try{data=await decrypt(o,stored)}catch(e){}
-  if(!data){const r=await ask({title:'Passwort',fields:[{name:'pw',label:'Passwort der Familiendatei',type:'password'}],ok:'Öffnen'});if(!r)return;try{data=await decrypt(o,r.pw);await DB.put('kv','pw',r.pw)}catch(e){return toast('Passwort falsch oder Datei beschädigt')}}
-  try{const miss=await packMedia(data,await DB.get('kv','pw'));if(miss.length)toast(missMsg(miss),8000)}catch(e){}
-  data.meta=data.meta||{};data.meta.stand=o.stand||data.meta.stand;o=data}
  if(o.format==='stammbaum-aenderungen')return mergeChanges(o);
  if(o.format!=='stammbaum'||!Array.isArray(o.personen))return toast('Unbekanntes Dateiformat');
  const mc=modCount();if(!await ask({title:'Datei laden?',text:`${o.personen.length} Personen und ${(o.geschichten||[]).length} Geschichten ersetzen die Daten auf diesem Gerät.${mc&&!D.meta.demo?` Deine ${mc} eigenen Änderungen bleiben erhalten.`:''}`,ok:'Laden'}))return;
@@ -172,19 +123,6 @@ async function applyFull(o){const demo=D.meta.demo;const kp=demo?[]:D.personen.f
  const ps=[],gs=[],fs=[],os=[];for(const[src,list,out]of[[kp,D.personen,ps],[kg,D.geschichten,gs],[kf,D.fakten,fs],[ko,D.orte,os]])for(const r of src){const x=list.find(y=>y.id===r.id);if(!(x&&JSON.stringify(strip(x))===JSON.stringify(strip(r))))out.push(r)}
  for(const[k,v]of km)if(!MEDIA.has(k))await putMedia(k,v);
  const del=upsertAll(ps,gs,fs,kd.filter(id=>[...D.personen,...D.geschichten,...D.fakten,...D.orte].some(x=>x.id===id)),os);D.geloescht=[...del];await saveD();index()}
-async function remoteCheck(manual){if(!location.protocol.startsWith('http')){if(manual)toast('Nur in der installierten Online-Version möglich');return}
- let o;try{const r=await fetch(REMOTE+'?t='+Date.now(),{cache:'no-store'});if(!r.ok){RSTAT='keine';if(manual)toast('Keine Online-Familiendatei gefunden');return}o=await r.json()}catch(e){if(manual)toast('Keine Verbindung');return}
- if(o.format!=='stammbaum-verschluesselt')return;RSTAT={stand:o.stand};
- if(D.meta.stand&&o.stand&&o.stand<=D.meta.stand){/* aktuell – fehlen nur Medien (z. B. nach Umstellung auf Medienpakete), werden sie still nachgeladen */
-  const miss=[...usedMedia(D.personen,D.geschichten,D.meta)].filter(id=>!MEDIA.has(id)),pw0=await DB.get('kv','pw');
-  if(miss.length&&pw0)try{const dd=await decrypt(o,pw0);if(dd.pakete){dd.media={};await packMedia(dd,pw0);let n=0;for(const id of miss)if(dd.media[id]){await putMedia(id,dd.media[id]);n++}if(n){toast('Medien nachgeladen');route()}}}catch(e){}
-  if(manual)toast('Alles aktuell');return}
- let pw=await DB.get('kv','pw'),data=null;if(pw)try{data=await decrypt(o,pw)}catch(e){}
- while(!data){const r=await ask({title:D.meta.stand?'Neue Familiendaten':'Familiendaten öffnen',text:'Bitte das Familien-Passwort eingeben. Es wird auf diesem Gerät gespeichert – danach kommen neue Versionen automatisch.',fields:[{name:'pw',label:'Passwort',type:'password'}],ok:'Öffnen'});
-  if(!r)return;try{data=await decrypt(o,r.pw);pw=r.pw;await DB.put('kv','pw',pw)}catch(e){toast('Passwort stimmt nicht')}}
- let miss=[];try{miss=await packMedia(data,pw)}catch(e){}
- data.meta.stand=o.stand;await applyFull(data);toast(miss.length?missMsg(miss):'Familiendaten aktualisiert',miss.length?8000:undefined);route()}
-ACT.remote=()=>remoteCheck(true);
 ACT.reset=async({k})=>{if(!await ask({title:k==='demo'?'Beispieldaten laden?':'Leere Familie anlegen?',text:'Die Daten auf diesem Gerät werden ersetzt.',ok:'Ersetzen',danger:true}))return;
  if(k==='demo')await loadDataset(await beispielDaten());
  else{await loadDataset({meta:{titel:'Unsere Familie',untertitel:'',proband:'n1'},personen:[{id:'n1',vorname:'Ich',nachname:'',geschlecht:'?',partner:[],anekdoten:[],fotos:[],_mod:'neu'}],geschichten:[],media:{}});history.replaceState(null,'','#start');route();personForm('n1');return}

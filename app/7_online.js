@@ -98,7 +98,7 @@ async function syncDown(manual){if(!location.protocol.startsWith('http')){if(man
   try{await applyFull(data);[...D.personen,...D.geschichten].forEach(x=>{if(pid.has(x.id)&&x._mod==='geändert')delete x._mod});await saveD();index();await basisSetzen()}finally{SY.laden=false}
   toast(err?`Familiendaten aktualisiert – ${err} Datei(en) fehlen noch`:'Familiendaten aktualisiert');route()}
  finally{SY.busy=false;if(nochmal)setTimeout(()=>syncDown(manual),50)}}
-remoteCheck=syncDown;
+ACT.remote=()=>syncDown(true);
 
 /* Hochladen (Admin): baut die Familiendatei, lädt neue Medien, ein Commit */
 async function syncUp(){SY.plan=null;if(!isAdmin()||D.meta.demo)return;if(SY.busy){planSync();return}

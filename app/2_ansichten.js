@@ -14,7 +14,7 @@ function readImage(file,max=1600){return new Promise((res,rej)=>{
  if(file.type==='image/svg+xml'){blobToURL(file).then(res,rej);return}
  const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{const sc=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);res(c.toDataURL(file.type==='image/png'?'image/png':'image/jpeg',.82))};img.onerror=()=>rej(new Error('Bild nicht lesbar'));img.src=url})}
 async function fileToMedia(f){if(f.type.startsWith('image/')&&f.type!=='image/gif')return{src:await readImage(f),caption:'',name:f.name};
- if(f.size>60e6)toast('Große Datei ('+Math.round(f.size/1e6)+' MB) – macht die Familiendatei schwer');return{blob:f,mime:f.type||'application/octet-stream',name:f.name,caption:''}}
+ if(f.size>25e6)toast('Große Datei ('+Math.round(f.size/1e6)+' MB) – lädt für alle lange. Videos besser als Link');return{blob:f,mime:f.type||'application/octet-stream',name:f.name,caption:''}}
 
 /* ---------- Routing ---------- */
 const VIEWS={};let CUR={r:'start'};const VSTATE={};
