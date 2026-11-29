@@ -131,7 +131,7 @@ ACT.online=()=>{const d=ghDefaults(),g=GH||{};
  const s=sheet(`<div class="shead"><h3>${ic('cloud','s')} Online-Speicher</h3><button class="ib" data-act="close" aria-label="Schließen">${ic('close')}</button></div>
  ${isAdmin()?`<p class="muted" style="margin-top:0">Verbunden mit <b>${esc(GH.owner)}/${esc(GH.repo)}</b>. Änderungen werden automatisch verschlüsselt gespeichert; die Familie bekommt sie beim nächsten Öffnen.${D.meta.stand?` Stand: ${fmtStand(D.meta.stand)}.`:''}</p>
  <div class="stack"><button class="btn pri wide" data-o="jetzt">Jetzt speichern</button><button class="btn wide" data-o="pw">Familien-Passwort ändern</button><button class="btn ghost wide" data-o="aus">Token von diesem Gerät entfernen</button></div>`
- :`<p class="muted" style="margin-top:0">Nur für die Person, die die Daten pflegt. Die Familie braucht nur das Passwort.</p>
+ :`<p class="muted" style="margin-top:0">Nur für dich als Admin. <b>Schritt 1:</b> Token eintragen und „Verbinden“. <b>Schritt 2:</b> Danach fragt die App nach dem Familien-Passwort (beim ersten Mal neu festlegen) und lädt alles verschlüsselt hoch.</p>
  <div class="form"><label class="fld"><span>Organisation / Besitzer</span><input name="owner" value="${esc(g.owner||d.owner)}" autocomplete="off"></label>
  <label class="fld"><span>Repository</span><input name="repo" value="${esc(g.repo||d.repo)}" autocomplete="off"></label>
  <label class="fld"><span>GitHub-Token</span><input name="token" type="password" placeholder="github_pat_…" autocomplete="off"></label></div>
@@ -145,14 +145,14 @@ ACT.online=()=>{const d=ghDefaults(),g=GH||{};
   if(o==='verbinden'){const v={};$$('input',s).forEach(i=>v[i.name]=i.value.replace(/[\s​-‍﻿]/g,''));if(!v.owner||!v.repo||!v.token)return toast('Bitte alle Felder ausfüllen');
    const alt=GH;GH={owner:v.owner,repo:v.repo,token:v.token};
    try{const rp=await ghJ('');if(rp.permissions&&!rp.permissions.push)throw new Error('Token ohne Schreibrecht')}catch(x){GH=alt;return toast(x.message==='Failed to fetch'?'Keine Verbindung zu GitHub':x.message,6000)}
-   closeSheet();await einrichten()}})};
+   toast('Token passt ✓');closeSheet();await einrichten()}})};
 async function neuesPasswort(title,text){const r=await ask({title,text,fields:[{name:'a',label:'Passwort (4–5 Wörter)',type:'password'},{name:'b',label:'Wiederholen',type:'password'}],ok:'Speichern'});
  if(!r)return null;if(r.a.length<10){toast('Bitte ein längeres Passwort (mind. 10 Zeichen)');return null}if(r.a!==r.b){toast('Passwörter stimmen nicht überein');return null}return r.a}
 async function einrichten(){let z;try{z=await lesenJson('data/zugang.json')}catch(e){toast(e.message,6000);GH=null;return}
  if(z){SY.dek=null;await DB.del('kv','dek');if(!await dekHolen('Familien-Passwort')){GH=null;return}
   localStorage.setItem(GKEY,JSON.stringify(GH));toast('Verbunden');SY.busy=false;
   const st=await lesenJson('data/stand.json');if(st&&!(D.meta.stand&&!D.meta.demo&&st.stand<=D.meta.stand)){await syncDown(false)}else if(!D.meta.demo)planSync();rerender();return}
- if(D.meta.demo){toast('Erst die eigenen Daten laden (Datei öffnen), dann verbinden',6000);GH=null;return}
+ if(D.meta.demo){await ask({title:'Erst die eigenen Daten öffnen',text:'Im Moment ist die Beispielfamilie geladen. Bitte zuerst unter Info → Daten pflegen → „Datei öffnen“ deine Sicherung aus der alten App öffnen, dann erneut verbinden.',ok:'OK'});GH=null;return}
  const pw=await neuesPasswort('Familien-Passwort festlegen','Damit öffnet die Familie die Daten – einmal pro Gerät.');if(!pw){GH=null;return}
  const dek=rnd(32);status('Richtet ein …');
  try{await ghCommit([['data/zugang.json',enc8({format:'stammbaum-zugang',v:1,familie:await wrapDek(dek,pw)})]],'Zugang eingerichtet')}catch(e){status('Nicht eingerichtet: '+e.message,'err');GH=null;return}
