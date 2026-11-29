@@ -363,3 +363,11 @@ body.ansehen .nur-bearbeiten,body.ansehen :is([data-act=editPerson],[data-act=ne
 dl.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0;align-items:baseline}dl.keys dt{margin:0;white-space:nowrap}dl.keys dd{margin:0;color:var(--mu)}
 kbd{display:inline-block;min-width:1.6em;padding:1px 7px;border-radius:6px;border:1px solid var(--ln,rgba(0,0,0,.18));border-bottom-width:2px;font:700 .82rem/1.5 inherit;text-align:center;background:var(--sf)}
 @media(max-width:600px){.kb-only{display:none}}
+/* Links für Verwandte */
+.frow{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--ln,rgba(0,0,0,.08))}.frow .fm{flex:1;min-width:0}.frow .fm small{display:block;color:var(--mu)}
+.lin{display:flex;flex-direction:column;gap:2px;margin:4px 0}.chk{display:flex;gap:8px;align-items:center;padding:6px 0;min-height:40px}.chk input{width:22px;height:22px}.chk.weg{opacity:.45}
+.vorschau{background:var(--sf);border-radius:12px;padding:10px 12px;margin-top:6px}
+#ff label.sw{flex-direction:row;align-items:center;justify-content:space-between;color:var(--tx);font-size:1rem;text-align:left}
+#ff label.chk{flex-direction:row;color:var(--tx);font-size:.95rem;font-weight:600}#ff .chk input{flex:none;margin:0;accent-color:var(--ac)}
+#ff .fld>span{font-size:.88rem;color:var(--mu);font-weight:700}
+#ff .chk input{box-shadow:none;border:0;min-height:0;width:22px;height:22px;padding:0;background:none}

@@ -9,12 +9,12 @@ document.addEventListener('change',e=>{const s=e.target.closest('[data-ich]');if
 
 /* Ansehen oder Bearbeiten: Standard für Admins (Token) = Bearbeiten, für alle anderen = nur Ansehen.
  Im Ansehen-Modus verschwinden alle Knöpfe, die Daten ändern (CSS: body.ansehen), und die Aktionen sind gesperrt. */
-const BEARB_ACTS=['editPerson','newPerson','addMenu','editStory','newStory','delPerson','delStory','editFact','addFotoP','recordFor','wappen','setProband','toggleHide','toggleHideG','finishStory','qUnknown','orte','imp','expMod'];
-const bearbeiten=()=>S.bearbeiten!=null?!!S.bearbeiten:(typeof isAdmin==='function'&&isAdmin());
+const BEARB_ACTS=['editPerson','newPerson','addMenu','editStory','newStory','delPerson','delStory','editFact','addFotoP','recordFor','wappen','setProband','toggleHide','toggleHideG','finishStory','qUnknown','orte','imp','expMod','freigaben'];
+const bearbeiten=()=>FREI?false:S.bearbeiten!=null?!!S.bearbeiten:(typeof isAdmin==='function'&&isAdmin());
 function modusKlasse(){document.body.classList.toggle('ansehen',!bearbeiten())}
 for(const k of BEARB_ACTS){const f=ACT[k];if(f)ACT[k]=(...a)=>{if(!bearbeiten())return;return f(...a)}}
 ACT.modus=()=>{S.bearbeiten=!bearbeiten();saveS();modusKlasse();closeSheet();rerender();toast(bearbeiten()?'Bearbeiten an':'Nur ansehen')};
-function modusFeld(){return`<label class="sw"><span>Bearbeiten<small style="display:block;font-weight:400" class="muted">${isAdmin()?'Aus = so sehen es Oma & Co.':'Eigene Ergänzungen bleiben auf diesem Gerät, bis du sie sendest'}</small></span><input type="checkbox" data-modus ${bearbeiten()?'checked':''}></label>`}
+function modusFeld(){if(FREI)return'';return`<label class="sw"><span>Bearbeiten<small style="display:block;font-weight:400" class="muted">${isAdmin()?'Aus = so sehen es Oma & Co.':'Eigene Ergänzungen bleiben auf diesem Gerät, bis du sie sendest'}</small></span><input type="checkbox" data-modus ${bearbeiten()?'checked':''}></label>`}
 document.addEventListener('change',e=>{if(e.target.closest('[data-modus]'))ACT.modus()});
 modusKlasse();
 

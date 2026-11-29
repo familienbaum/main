@@ -15,7 +15,7 @@ VIEWS.info=()=>{hdr('Info & Daten');const m=D.meta,mc=modCount();
  const seg=(k,opts)=>`<div class="seg">${opts.map(([v,l])=>`<button class="${S[k]===v?'on':''}" data-act="set" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
  const online=location.protocol.startsWith('http');
  const stat=!online?'Diese Kopie läuft ohne Internetadresse – Familiendaten kommen nur per Datei.':RSTAT==='keine'?'Noch keine Online-Familiendatei vorhanden.':m.stand?`Stand der Familiendaten: ${fmtStand(m.stand)}`:m.demo?'Beispieldaten – noch keine Familiendaten geladen.':'Nur auf diesem Gerät angelegt.';
- $('#main').innerHTML=`<section class="card"><h3>So geht’s</h3><ul class="use">
+ $('#main').innerHTML=`${freiInfo()}<section class="card"><h3>So geht’s</h3><ul class="use">
  <li>Person antippen öffnet die Kurzinfo, von dort das Profil.</li><li>Baum und Zeitleiste: mit einem Finger schieben, mit zwei zoomen (iPad mit Tastatur: + und −).</li>
  <li>„Ansicht“ im Baum: Person suchen, Fächer, nur Vorfahren, Ehepartner.</li><li>Gestrichelte Felder antippen, um fehlende Eltern einzutragen.</li>
  <li>${ic('edit','s mod')} eigene Änderung, ${ic('lock','s')} privat, ${ic('draft','s')} Entwurf, ${ic('eyeoff','s')} ausgeblendet.</li>
@@ -31,6 +31,7 @@ VIEWS.info=()=>{hdr('Info & Daten');const m=D.meta,mc=modCount();
  <details class="card nur-bearbeiten"><summary>Daten pflegen und sichern</summary><div class="stack">
  <p class="muted" style="margin-top:0">Für Admins (mit Token). Sichern geht auf jedem Gerät.</p>
  <button class="btn pri wide" data-act="online"><span class="bt2">${ic('cloud','s')} Online-Speicher${isAdmin()?' · verbunden':''}<small>${isAdmin()?'Änderungen werden automatisch verschlüsselt gespeichert':'GitHub-Token und Familien-Passwort einrichten'}</small></span></button>
+ ${isAdmin()?`<button class="btn wide" data-act="freigaben"><span class="bt2">${ic('share','s')} Links für Verwandte<small>${(D.meta.freigaben||[]).length?(D.meta.freigaben.length+' Link'+(D.meta.freigaben.length>1?'s':'')+' · '):''}eigener Link und Passwort, nur ein Teil des Stammbaums</small></span></button>`:''}
  <button class="btn wide" data-act="backup"><span class="bt2">${ic('dl','s')} Sicherung speichern<small>alles inkl. Privatem, unverschlüsselt – nur für dich, z. B. einmal im Monat</small></span></button>
  <button class="btn wide" data-act="gedcom"><span class="bt2">${ic('dl','s')} GEDCOM exportieren<small>für Gramps, MyHeritage, Ancestry, webtrees … (ohne Fotos)</small></span></button></div></details>
  <details class="card"><summary>Ansehen und bearbeiten – wer darf was?</summary><div><ul class="use">

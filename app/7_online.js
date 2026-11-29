@@ -37,7 +37,8 @@ async function ghRaw(path){const r=await gh('contents/'+path,{headers:{Accept:'a
 /* mehrere Dateien in EINEM Commit (Git-Data-API) */
 async function ghCommit(files,msg,nochmal=true){const repo=await ghJ('');const br=repo.default_branch;
  const head=(await ghJ(`git/ref/heads/${br}`)).object.sha,base=(await ghJ(`git/commits/${head}`)).tree.sha,tree=[];
- for(const[path,u]of files){const b=await ghJ('git/blobs',{method:'POST',body:{content:b64(u),encoding:'base64'}});tree.push({path,mode:'100644',type:'blob',sha:b.sha})}
+ for(const[path,u]of files){if(u===null){tree.push({path,mode:'100644',type:'blob',sha:null});continue}/* null = Datei löschen */
+  const b=await ghJ('git/blobs',{method:'POST',body:{content:b64(u),encoding:'base64'}});tree.push({path,mode:'100644',type:'blob',sha:b.sha})}
  const t=await ghJ('git/trees',{method:'POST',body:{base_tree:base,tree}});
  const c=await ghJ('git/commits',{method:'POST',body:{message:msg,tree:t.sha,parents:[head]}});
  try{await ghJ(`git/refs/heads/${br}`,{method:'PATCH',body:{sha:c.sha}})}catch(e){if(nochmal)return ghCommit(files,msg,false);throw e}}
@@ -48,9 +49,9 @@ async function lesen(path){if(isAdmin())return ghRaw(path);
 const lesenJson=async p=>{const u=await lesen(p);return u?dec8(u):null};
 
 async function dekHolen(titel){if(SY.dek)return SY.dek;const d=await DB.get('kv','dek');if(d)return SY.dek=d;
- const z=await lesenJson('data/zugang.json');if(!z)return null;
- for(;;){const r=await ask({title:titel||'Familiendaten öffnen',text:'Bitte das Familien-Passwort eingeben. Es wird auf diesem Gerät gemerkt – danach kommen neue Stände automatisch.',fields:[{name:'pw',label:'Passwort',type:'password'}],ok:'Öffnen'});
-  if(!r)return null;try{SY.dek=await unwrapDek(z.familie,r.pw);await DB.put('kv','dek',SY.dek);return SY.dek}catch(e){toast('Passwort stimmt nicht')}}}
+ const z=await lesenJson('data/zugang.json');if(!z)return null;const h=FREI?(z.freigaben||{})[FREI]:z.familie;if(!h){await linkUngueltig();return null}
+ for(;;){const r=await ask({title:FREI?'Stammbaum öffnen':(titel||'Familiendaten öffnen'),text:FREI?'Bitte das Passwort eingeben, das du zu diesem Link bekommen hast. Es wird auf diesem Gerät gemerkt.':'Bitte das Familien-Passwort eingeben. Es wird auf diesem Gerät gemerkt – danach kommen neue Stände automatisch.',fields:[{name:'pw',label:'Passwort',type:'password'}],ok:'Öffnen'});
+  if(!r)return null;try{SY.dek=await unwrapDek(h,r.pw);await DB.put('kv','dek',SY.dek);return SY.dek}catch(e){toast('Passwort stimmt nicht')}}}
 
 /* Medien */
 async function mediaBytes(v){if(!v)return null;if(v.blob)return{bytes:new Uint8Array(await v.blob.arrayBuffer()),mime:v.mime||v.blob.type||'application/octet-stream'};
@@ -76,6 +77,7 @@ async function syncDown(manual){if(!location.protocol.startsWith('http')){if(man
  if(SY.busy){if(manual)toast('Moment, es wird gerade gespeichert …');return}
  let st;try{st=await lesenJson('data/stand.json')}catch(e){if(manual)toast('Keine Verbindung');return}
  SY.last=Date.now();if(!st){RSTAT='keine';if(manual)toast('Noch keine Online-Familiendaten');return}
+ const modus=FREI||'familie',war=await DB.get('kv','modus');if(war==null)await DB.put('kv','modus',modus);else if(war!==modus){/* Gerät wechselt zwischen Familie und Link */SY.dek=null;await DB.del('kv','dek');await DB.del('kv','medienIdx');D.meta.stand=null;await DB.put('kv','modus',modus)}
  RSTAT={stand:st.stand};const idx=(await DB.get('kv','medienIdx'))||{};
  if(D.meta.stand&&!D.meta.demo&&st.stand<=D.meta.stand){
   const miss=[...usedMedia(D.personen,D.geschichten,D.meta)].filter(id=>!MEDIA.has(id)&&idx[id]);
@@ -83,7 +85,7 @@ async function syncDown(manual){if(!location.protocol.startsWith('http')){if(man
   if(manual)toast('Alles aktuell');return}
  const dek=await dekHolen(D.meta.stand&&!D.meta.demo?'Neue Familiendaten':'Familiendaten öffnen');if(!dek)return;
  SY.busy=true;let nochmal=false;
- try{const u=await lesen('data/familie.enc');if(!u)return;let data;
+ try{const u=await lesen(FREI?`data/freigaben/${FREI}.enc`:'data/familie.enc');if(!u){if(FREI){SY.busy=false;await linkUngueltig()}return}let data;
   try{data=dec8(await decBytes(dek,u))}catch(e){SY.dek=null;await DB.del('kv','dek');toast('Das Passwort wurde geändert – bitte neu eingeben');nochmal=true;return}
   const medien=data.medien||{};delete data.medien;
   const need=[...usedMedia(data.personen||[],data.geschichten||[],data.meta)];
@@ -113,7 +115,9 @@ async function syncUp(){SY.plan=null;if(!isAdmin()||D.meta.demo)return;if(SY.bus
     const k=rnd(32),pfad=`medien/${id}-${[...rnd(3)].map(x=>x.toString(16).padStart(2,'0')).join('')}.enc`;files.push([pfad,await encBytes(k,mb.bytes)]);e={pfad,k:b64(k),mime:mb.mime,name:v.name||''}}
    medien[id]={...e,caption:v.caption||''}}
   const stand=new Date().toISOString();f.media={};f.medien=medien;f.meta.stand=stand;
-  files.push(['data/familie.enc',await encBytes(dek,enc8(f))],['data/stand.json',enc8({stand})]);
+  files.push(['data/familie.enc',await encBytes(dek,enc8(f))]);
+  for(const fg of D.meta.freigaben||[])files.push([`data/freigaben/${fg.id}.enc`,await encBytes(unb64(fg.k),enc8(auszug(f,fg)))]);/* Links für Verwandte */
+  files.push(['data/stand.json',enc8({stand})]);
   await ghCommit(files,'Familiendaten '+stand.slice(0,16).replace('T',' ')+(neu?` (+${neu} Medien)`:''));
   await DB.put('kv','medienIdx',medien);
   if(SY.rev===rev){D.personen.forEach(p=>delete p._mod);D.geschichten.forEach(g=>delete g._mod);D.fakten.forEach(x=>delete x._mod);D.orte.forEach(o=>delete o._mod);delete D.meta._mod;D.geloescht=[]}
@@ -125,6 +129,10 @@ async function syncUp(){SY.plan=null;if(!isAdmin()||D.meta.demo)return;if(SY.bus
  finally{SY.busy=false}}
 function planSync(){SY.rev++;DB.put('kv','syncOffen',1).catch(()=>{});status('Änderung wird gleich gespeichert','warn');clearTimeout(SY.plan);SY.plan=setTimeout(syncUp,WARTEN)}
 {const lokal=saveD;saveD=async function(){await lokal();if(!SY.laden&&isAdmin()&&!D.meta.demo)planSync()}}
+
+/* Link gelöscht oder ungültig: Ausschnitt vom Gerät entfernen */
+async function linkUngueltig(){if(!FREI)return;const war=!D.meta.demo;await DB.del('kv','dek');SY.dek=null;await DB.del('kv','medienIdx');
+ if(war){await loadDataset(await beispielDaten());route()}await ask({title:'Dieser Link gilt nicht mehr',text:'Bitte frag nach einem neuen Link.',ok:'OK'})}
 
 /* Einrichten / Verwalten */
 ACT.online=()=>{const d=ghDefaults(),g=GH||{};

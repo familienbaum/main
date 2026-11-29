@@ -44,7 +44,9 @@ def gh_handler(route, request):
         sha = uuid.uuid4().hex; BLOBS[sha] = base64.b64decode(body['content']); return send(201, {'sha': sha})
     if path == 'git/trees':
         t = dict(TREES[body['base_tree']])
-        for e in body['tree']: t[e['path']] = BLOBS[e['sha']]
+        for e in body['tree']:
+            if e['sha'] is None: t.pop(e['path'], None)  # Datei löschen
+            else: t[e['path']] = BLOBS[e['sha']]
         sha = uuid.uuid4().hex; TREES[sha] = t; return send(201, {'sha': sha})
     if path == 'git/commits' and meth == 'POST':
         sha = uuid.uuid4().hex; COMMITS[sha] = {'tree': body['tree'], 'parent': body['parents'][0], 'msg': body['message']}; return send(201, {'sha': sha})
@@ -65,7 +67,7 @@ OK = []; FAIL = []
 def check(name, cond, info=''):
     (OK if cond else FAIL).append(name); print(('  ok   ' if cond else '  FEHLT ') + name + (f'  [{info}]' if info and not cond else ''))
 
-def neues_geraet(browser, art='laptop'):
+def neues_geraet(browser, art='laptop', url=None):
     opt = dict(viewport={'width': 1366, 'height': 800}) if art == 'laptop' else \
         dict(viewport={'width': 820, 'height': 1180}, has_touch=True, is_mobile=True,
              user_agent='Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1')
@@ -74,7 +76,7 @@ def neues_geraet(browser, art='laptop'):
     ctx.route(re.compile(r'^http://localhost:\d+/(data|medien)/.*'), pages_handler)
     pg = ctx.new_page(); pg.fehler = []
     pg.on('pageerror', lambda e: pg.fehler.append(str(e)))
-    pg.goto(BASE); pg.wait_for_function('typeof D==="object"&&D&&typeof syncDown==="function"'); pg.wait_for_timeout(400)
+    pg.goto(url or BASE); pg.wait_for_function('typeof D==="object"&&D&&typeof syncDown==="function"'); pg.wait_for_timeout(400)
     return ctx, pg
 
 def dialog(pg, werte, knopf='[data-r="1"]'):
@@ -259,6 +261,71 @@ def main():
             N.fill('.sheet input[name="pw"]', PW2); N.click('.sheet [data-r="1"]'); warte(N, '!D.meta.demo&&D.meta.stand')
             check('neues Passwort geht', personen(N) == 26 - npriv)
             check('Familie: keine Fehler', not F.fehler and not N.fehler, F.fehler + N.fehler)
+            print('9. Link für Verwandte')
+            F.evaluate('closeSheet()'); A.evaluate('closeSheet()')
+            mutter = A.evaluate("P.get(D.meta.proband).mutter"); vater = A.evaluate("P.get(D.meta.proband).vater")
+            mv = A.evaluate(f"P.get('{mutter}').vater"); mm = A.evaluate(f"P.get('{mutter}').mutter")
+            check('Testdaten: Mutter mit beiden Eltern', bool(mutter and mv and mm))
+            A.evaluate(f"(async()=>{{P.get('{vater}').fotos=P.get('{vater}').fotos||[];await saveD()}})()")
+            warte(A, "!SY.plan&&!SY.busy", 30000)
+            A.evaluate("location.hash='#info'"); A.wait_for_timeout(300)
+            A.evaluate("document.querySelectorAll('details').forEach(d=>d.open=true)"); A.click('[data-act="freigaben"]')
+            A.click('.sheet [data-fa="neu"]'); A.wait_for_timeout(200)
+            A.fill('#ff input[name="name"]', 'Onkel Test'); A.select_option('#ff select[name="anker"]', mutter); A.wait_for_timeout(200)
+            A.check(f'#ff [data-aus="{mv}"]'); A.wait_for_timeout(200)
+            check('Vorschau zeigt Personenzahl', 'Personen' in A.text_content('#ff .vorschau'))
+            A.click('.sheet [data-fx="ok"]'); A.wait_for_selector('.sheet input[name="pw"]')
+            lpw = A.input_value('.sheet input[name="pw"]')
+            check('Passwort-Vorschlag aus 4 Wörtern', len(lpw.split('-')) == 4)
+            A.click('.sheet [data-r="1"]'); A.wait_for_selector('.sheet input[readonly]')
+            url = A.input_value('.sheet input[readonly]')
+            fid = A.evaluate("D.meta.freigaben[0].id")
+            check('Link enthält ?f=', url.endswith('?f=' + fid))
+            warte(A, f"!SY.busy&&!SY.plan", 30000); A.wait_for_timeout(300)
+            check('Auszug online', f'data/freigaben/{fid}.enc' in REPO)
+            check('Hülle in zugang.json', fid in json.loads(REPO['data/zugang.json']).get('freigaben', {}))
+            erwartet = A.evaluate(f"freigabeSicht(ohnePrivat(),D.meta.freigaben[0]).sicht.size")
+            check('kein Klartext im Auszug', b'Lindhorst' not in REPO[f'data/freigaben/{fid}.enc'])
+            ctxU, U = neues_geraet(b, 'ipad', BASE + '?f=' + fid)
+            check('Link-Adresse wird aufgeräumt', '?f=' not in U.url)
+            dialog(U, {'pw': PW2}); U.wait_for_timeout(600)
+            check('Familien-Passwort öffnet den Link nicht', U.evaluate('!!document.querySelector(".sheet input[name=pw]")'))
+            U.fill('.sheet input[name="pw"]', lpw); U.click('.sheet [data-r="1"]'); warte(U, '!D.meta.demo&&D.meta.stand')
+            check(f'Onkel sieht nur den Ausschnitt ({personen(U)}/{erwartet})', personen(U) == erwartet and personen(U) < 26 - npriv)
+            check('Ankerperson ist Ausgangsperson', U.evaluate('ausgang()') == mutter)
+            check('Partner (Vater) sichtbar, ohne Fotos', U.evaluate(f"P.has('{vater}')&&!(P.get('{vater}').fotos||[]).length"))
+            gv = A.evaluate(f"P.get('{vater}').vater")
+            check('Vorfahren des Partners verborgen', not gv or not U.evaluate(f"P.has('{gv}')"))
+            check('ausgeblendete Linie fehlt', not U.evaluate(f"P.has('{mv}')") and U.evaluate(f"P.has('{mm}')"))
+            check('keine Link-Schlüssel im Auszug', not U.evaluate('D.meta.freigaben'))
+            check('Link-Gerät nur ansehen', U.evaluate("document.body.classList.contains('ansehen')&&!bearbeiten()"))
+            U.evaluate("location.hash='#info'"); U.wait_for_timeout(300)
+            check('kein Bearbeiten-Schalter, Hinweis „Ausschnitt“', U.locator('[data-modus]').count() == 0 and 'Ausschnitt' in U.text_content('#main'))
+            check('Link-Gerät: keine Fehler', not U.fehler, U.fehler)
+            print('10. Regeln gelten für neue Einträge')
+            A.evaluate(f"""(async()=>{{const mk=(vn)=>{{const id=nextId('n',D.personen.map(p=>p.id));const p={{id,vorname:vn,nachname:'Neu',geschlecht:'w',partner:[],anekdoten:[],fotos:[],_mod:'neu'}};D.personen.push(p);return p}};
+              P.get('{mm}').mutter=mk('Sichtbar').id;index();P.get('{mv}').mutter=mk('VerborgenLinie').id;index();P.get('{vater}').mutter=mk('VerborgenPartner').id;index();
+              const enk=mk('Enkelkind');enk.mutter=D.meta.proband;index();await saveD()}})()""")
+            warte(A, "document.querySelector('#sync').textContent.includes('Gespeichert')&&!SY.plan&&!SY.busy", 30000)
+            U.evaluate("SY.last=0;document.dispatchEvent(new Event('visibilitychange'))")
+            warte(U, "D.personen.some(p=>p.vorname==='Sichtbar')")
+            check('neue Vorfahrin einer sichtbaren Person erscheint', True)
+            check('neuer Nachkomme erscheint', U.evaluate("D.personen.some(p=>p.vorname==='Enkelkind')"))
+            check('neue Vorfahrin der ausgeblendeten Linie fehlt', not U.evaluate("D.personen.some(p=>p.vorname==='VerborgenLinie')"))
+            check('neue Vorfahrin des Partners fehlt', not U.evaluate("D.personen.some(p=>p.vorname==='VerborgenPartner')"))
+            F.evaluate("SY.last=0;document.dispatchEvent(new Event('visibilitychange'))"); warte(F, "D.personen.some(p=>p.vorname==='VerborgenPartner')")
+            check('Familie sieht weiterhin alles', True)
+            print('11. Link löschen'); A.evaluate('closeSheet()'); A.wait_for_timeout(300)
+            A.evaluate("location.hash='#info'"); A.wait_for_timeout(300)
+            A.evaluate("document.querySelectorAll('details').forEach(d=>d.open=true)"); A.click('[data-act="freigaben"]')
+            A.click('.sheet [data-fa="edit"]'); A.click('.sheet [data-fx="del"]'); A.click('.sheet [data-r="1"]')
+            warte(A, "document.querySelector('#sync').textContent.includes('Link gelöscht')", 30000)
+            warte(A, "!SY.plan&&!SY.busy", 30000); A.wait_for_timeout(500)
+            check('Auszug und Hülle entfernt', f'data/freigaben/{fid}.enc' not in REPO and fid not in json.loads(REPO['data/zugang.json']).get('freigaben', {}))
+            U.evaluate("SY.last=0;document.dispatchEvent(new Event('visibilitychange'))")
+            U.wait_for_selector('.sheet', timeout=10000)
+            check('Onkel: Hinweis „gilt nicht mehr“, Daten entfernt', 'gilt nicht mehr' in U.text_content('.sheet') and U.evaluate('!!D.meta.demo'))
+            check('Admin/Familie: keine Fehler', not A.fehler and not F.fehler, A.fehler + F.fehler)
             b.close()
     finally:
         srv.kill()
