@@ -359,3 +359,7 @@ svg.mv .st{display:none}svg.mv .world{stroke:none}
 @media(min-width:900px){.syncpill{left:calc(92px + 12px);bottom:12px}}
 /* Nur ansehen (Familie): alles ausblenden, was Daten ändert */
 body.ansehen .nur-bearbeiten,body.ansehen :is([data-act=editPerson],[data-act=newPerson],[data-act=addMenu],[data-act=editStory],[data-act=newStory],[data-act=delPerson],[data-act=delStory],[data-act=editFact],[data-act=addFotoP],[data-act=recordFor],[data-act=setProband],[data-act=toggleHide],[data-act=toggleHideG],[data-act=finishStory],[data-act=qUnknown],[data-act=imp],[data-act=expMod],[data-act=wappen]:not(.wappen)){display:none!important}
+/* Tastenkürzel */
+dl.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0;align-items:baseline}dl.keys dt{margin:0;white-space:nowrap}dl.keys dd{margin:0;color:var(--mu)}
+kbd{display:inline-block;min-width:1.6em;padding:1px 7px;border-radius:6px;border:1px solid var(--ln,rgba(0,0,0,.18));border-bottom-width:2px;font:700 .82rem/1.5 inherit;text-align:center;background:var(--sf)}
+@media(max-width:600px){.kb-only{display:none}}

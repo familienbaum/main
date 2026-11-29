@@ -1,7 +1,7 @@
 // Offline-Skript der Stammbaum-App. Netz zuerst, sonst gespeicherte Fassung.
 // Version bei jeder Code-Änderung hochzählen.
 const PREFIX='stammbaum-';
-const CACHE=PREFIX+'v9-7';
+const CACHE=PREFIX+'v9-8';
 const BASE=new URL('./',self.location).pathname;
 const FILES=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png',
  './app/style.css','./assets/nunito.woff2','./beispiel/beispiel.json',
