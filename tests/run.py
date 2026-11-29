@@ -103,6 +103,12 @@ def main():
             for r in ['baum', 'personen', 'geschichten', 'zeit', 'info']:
                 pg0.evaluate(f"location.hash='#{r}'"); pg0.wait_for_timeout(300)
             check('alle Ansichten ohne Fehler', not pg0.fehler, pg0.fehler)
+            pg0.evaluate("location.hash='#info'"); pg0.wait_for_timeout(300)
+            for act in ['online', 'backup', 'gedcom', 'imp', 'expMod', 'heft', 'forgetPw']:
+                check(f'Info: Knopf {act} vorhanden', pg0.locator(f'[data-act="{act}"]').count() > 0)
+            txt = pg0.text_content('#main')
+            check('Info: Installieren für Android und Laptop erklärt', 'Android' in txt and 'Edge' in txt)
+            check('Info: Admin und Familie erklärt', 'wer darf was' in txt and 'Admin' in txt)
             pg0.screenshot(path=f'{OUT}/ipad-info.png'); ctx0.close()
 
             print('2. Admin richtet ein (Laptop)')
