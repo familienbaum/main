@@ -52,6 +52,7 @@ VIEWS.info=()=>{hdr('Info & Daten');const m=D.meta,mc=modCount();
  <button class="btn wide" data-act="wappen">${ic('shield','s')} Wappen ${m.wappen?'ändern':'hinzufügen'}</button></div></section>
  <section class="card"><h3>Anzeige</h3><div class="stack"><div class="form">${ichBinFeld()}</div>${modusFeld()}<div class="opt" style="margin:4px 0"><h4>Design</h4>${seg('theme',[['light','Hell'],['dark','Dunkel']])}</div><div class="opt" style="margin:4px 0"><h4>Startseite</h4>${seg('start',[['start','Übersicht'],['baum','Stammbaum']])}</div>
  <label class="sw"><span>Ausgeblendete zeigen</span><input type="checkbox" data-tg="hidden" ${S.hidden?'checked':''}></label></div></section>
+ <details class="card kb-only"><summary>Tastenkürzel (Laptop, iPad mit Tastatur)</summary><div>${kuerzelHtml()}</div></details>
  <details class="card"><summary>Wie sicher ist das?</summary><div><ul class="use">
  <li>Die App selbst (Programmcode) ist öffentlich, enthält aber keine Familiendaten.</li>
  <li>Die Familiendaten liegen zwar öffentlich herunterladbar auf GitHub, sind aber mit AES-256 verschlüsselt. Ohne Passwort sind sie unlesbar – auch für GitHub.</li>
