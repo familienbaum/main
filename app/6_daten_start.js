@@ -28,9 +28,24 @@ VIEWS.info=()=>{hdr('Info & Daten');const m=D.meta,mc=modCount();
  <button class="btn wide" data-act="heft"><span class="bt2">${ic('book','s')} Heft erstellen<small>drucken oder als PDF speichern</small></span></button></div></section>
  <section class="card"><h3>Forschung</h3><div class="stack"><button class="btn wide" data-go="#fragen"><span class="bt2">${ic('q','s')} Frage Zeitzeugen<small>offene Fragen nach Familienseite und Generation – zum Teilen oder Vorlesen</small></span></button>
  <button class="btn wide" data-act="orte"><span class="bt2">${ic('pin','s')} Orte und Positionen<small>für Karte und einheitliche Schreibweise</small></span></button></div></section>
- <details class="card"><summary>Daten pflegen und veröffentlichen</summary><div class="stack">
- <p class="muted" style="margin-top:0">Nur für die Person, die die Familiendaten pflegt.</p>
- <button class="btn pri wide" data-act="online"><span class="bt2">${ic('cloud','s')} Online-Speicher${isAdmin()?' · verbunden':''}<small>${isAdmin()?'Änderungen werden automatisch verschlüsselt gespeichert':'GitHub-Token und Familien-Passwort einrichten'}</small></span></button></div></details>
+ <details class="card"><summary>Daten pflegen und sichern</summary><div class="stack">
+ <p class="muted" style="margin-top:0">Für Admins (mit Token). Sichern geht auf jedem Gerät.</p>
+ <button class="btn pri wide" data-act="online"><span class="bt2">${ic('cloud','s')} Online-Speicher${isAdmin()?' · verbunden':''}<small>${isAdmin()?'Änderungen werden automatisch verschlüsselt gespeichert':'GitHub-Token und Familien-Passwort einrichten'}</small></span></button>
+ <button class="btn wide" data-act="backup"><span class="bt2">${ic('dl','s')} Sicherung speichern<small>alles inkl. Privatem, unverschlüsselt – nur für dich, z. B. einmal im Monat</small></span></button>
+ <button class="btn wide" data-act="gedcom"><span class="bt2">${ic('dl','s')} GEDCOM exportieren<small>für Gramps, MyHeritage, Ancestry, webtrees … (ohne Fotos)</small></span></button></div></details>
+ <details class="card"><summary>Ansehen und bearbeiten – wer darf was?</summary><div><ul class="use">
+ <li><b>Familie</b> (Adresse + Familien-Passwort): sieht alles außer privaten Einträgen und bekommt Neues automatisch beim Öffnen.</li>
+ <li>Was die Familie selbst ändert oder ergänzt (${ic('edit','s')}), bleibt nur auf ihrem Gerät. Mit „Meine Änderungen senden“ geht es an den Admin, der es übernimmt.</li>
+ <li><b>Admin</b> (zusätzlich GitHub-Token unter „Online-Speicher“): Änderungen werden nach wenigen Sekunden verschlüsselt online gespeichert – für alle. Unten links steht „Gespeichert ✓“.</li>
+ <li>Ein Token kann auf mehreren eigenen Geräten genutzt werden. Für weitere Admins am besten je einen eigenen Token (einzeln sperrbar).</li>
+ <li>Private Einträge (${ic('lock','s')}) bleiben immer auf dem Gerät, auf dem sie angelegt wurden – auch bei Admins. Deshalb regelmäßig „Sicherung speichern“.</li>
+ <li>Bearbeiten zwei Admins gleichzeitig, werden beide Änderungen zusammengeführt.</li></ul></div></details>
+ <details class="card"><summary>App installieren (Home-Bildschirm)</summary><div><ul class="use">
+ <li><b>iPad / iPhone:</b> in Safari öffnen → Teilen ${ic('share','s')} → „Zum Home-Bildschirm“.</li>
+ <li><b>Android</b> (z. B. Pixel, Samsung): in Chrome öffnen → Menü ⋮ oben rechts → „Zum Startbildschirm hinzufügen“ → „Installieren“.</li>
+ <li><b>Laptop</b> (Windows, Mac): in Chrome oder Edge öffnen → Symbol „App installieren“ rechts in der Adresszeile (oder Menü ⋮ → „Installieren“). In Firefox als Lesezeichen speichern.</li>
+ <li>Danach startet die App wie eine normale App, funktioniert offline und fragt das Passwort nur beim ersten Mal.</li>
+ <li>Installieren ist wichtig: Sonst kann der Browser die gespeicherten Daten nach Wochen ohne Nutzung löschen.</li></ul></div></details>
  <section class="card"><h3>Familie</h3><div class="form"><label>Titel<input data-meta="titel" value="${esc(m.titel||'')}"></label><label>Untertitel<input data-meta="untertitel" value="${esc(m.untertitel||'')}" placeholder="z. B. Westfalen, seit 1771"></label>
  <label>Ausgangsperson für die Nummern<select data-meta="proband">${personOpts(m.proband)}</select><small>Eines der Geschwister – alle Geschwister bekommen 1a, 1b, 1c …</small></label>
  <label>Geschichte zum Wappen<select data-meta="wappenStory"><option value="">–</option>${D.geschichten.map(g=>`<option value="${g.id}" ${g.id===m.wappenStory?'selected':''}>${esc(g.titel)}</option>`).join('')}</select></label>
@@ -39,13 +54,13 @@ VIEWS.info=()=>{hdr('Info & Daten');const m=D.meta,mc=modCount();
  <label class="sw"><span>Ausgeblendete zeigen</span><input type="checkbox" data-tg="hidden" ${S.hidden?'checked':''}></label></div></section>
  <details class="card"><summary>Wie sicher ist das?</summary><div><ul class="use">
  <li>Die App selbst (Programmcode) ist öffentlich, enthält aber keine Familiendaten.</li>
- <li>Die Familiendaten liegen zwar öffentlich herunterladbar auf GitHub, ist aber mit AES-256 verschlüsselt. Ohne Passwort ist sie unlesbar – auch für GitHub.</li>
+ <li>Die Familiendaten liegen zwar öffentlich herunterladbar auf GitHub, sind aber mit AES-256 verschlüsselt. Ohne Passwort sind sie unlesbar – auch für GitHub.</li>
  <li>Die Sicherheit hängt am Passwort: kein „12345678“, sondern 4–5 zufällige Wörter, z. B. <em>Tanne Kompass Rübe Laterne</em>.</li>
  <li>Auf jedem Gerät liegen die Daten nach dem Öffnen unverschlüsselt im App-Speicher. Wer das entsperrte Gerät hat, sieht sie.</li>
  <li>Private Einträge (${ic('lock','s')}) verlassen das eigene Gerät nie – außer in der Sicherung.</li>
  <li>Jedes Foto und jede Aufnahme ist einzeln verschlüsselt. Nur wer das Familien-Passwort hat, bekommt die Schlüssel.</li><li>Passwort ändern sperrt neue Geräte aus; schon entsperrte Geräte behalten den Zugang. Alte Stände bleiben in der GitHub-Historie.</li></ul>
  <button class="btn wide ghost" data-act="forgetPw">Gespeichertes Passwort auf diesem Gerät löschen</button></div></details>
- <details class="card"><summary>Offline & Speicher</summary><div><p class="muted" id="mem">…</p><p class="muted">Am iPad die App über Safari → Teilen → „Zum Home-Bildschirm“ installieren, sonst kann Safari die Daten nach Wochen ohne Nutzung löschen.</p></div></details>
+ <details class="card"><summary>Offline & Speicher</summary><div><p class="muted" id="mem">…</p><p class="muted">Am besten als App installieren (siehe „App installieren“), sonst kann der Browser die Daten nach Wochen ohne Nutzung löschen.</p></div></details>
  <details class="card"><summary>Neu beginnen</summary><div class="stack"><button class="btn wide" data-act="reset" data-k="leer">Leere Familie anlegen</button><button class="btn wide" data-act="reset" data-k="demo">Beispieldaten laden</button><small>Beides ersetzt die Daten auf diesem Gerät.</small></div></details>
  <details class="card"><summary>Dateiformat</summary><div class="muted" style="font-size:.92rem"><p>JSON mit <code>meta</code>, <code>personen</code> (Eltern und Partner als id), <code>geschichten</code> (<code>bilder</code> = Titelbilder, <code>anhang</code> = Fotos, Videos, Audio, Links) und <code>media</code>. Die ids (n12, g4, m7) bleiben fest; die Nummern 1.2, 2.3 werden berechnet und können sich verschieben, wenn jemand nachgetragen wird.</p><p>Änderungen tragen <code>_mod</code>, gelöschte ids stehen in <code>geloescht</code>. Im Text verlinken: <code>[[n4|Heinrich]]</code>, Geschichten: <code>[[g4|Taufe]]</code>.</p><p>Kartengrundlage: Natural Earth (gemeinfrei), Bundesländergrenzen: DIVA-GIS.</p></div></details>`;
  if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(async e=>{const p=navigator.storage.persisted?await navigator.storage.persisted():false;$('#mem')&&($('#mem').textContent=`Belegt: ${(e.usage/1e6).toFixed(1)} MB. Dauerhaft gespeichert: ${p?'ja':'nicht bestätigt'}.`)});
