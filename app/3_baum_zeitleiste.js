@@ -34,7 +34,7 @@ function stageHTML(bar){return`<div class="stage"><div class="tbar">${bar}</div>
  <div class="zoom"><button class="ib" data-act="zin" aria-label="Vergrößern">${ic('plus')}</button><button class="ib" data-act="zout" aria-label="Verkleinern">${ic('minus')}</button><button class="ib" data-act="zfit" aria-label="Alles zeigen">${ic('fit')}</button></div><div class="fbar" id="fbar"></div></div>`}
 function sector(r1,r2,a1,a2){const p=(r,a)=>[(r*Math.cos(a*Math.PI/180)).toFixed(2),(r*Math.sin(a*Math.PI/180)).toFixed(2)];const[x1,y1]=p(r2,a1),[x2,y2]=p(r2,a2),[x3,y3]=p(r1,a2),[x4,y4]=p(r1,a1);const l=a2-a1>180?1:0;
  return`M${x1},${y1}A${r2},${r2} 0 ${l} 1 ${x2},${y2}L${x3},${y3}A${r1},${r1} 0 ${l} 0 ${x4},${y4}Z`}
-function tapNode(el){if(el.dataset.id)quick(el.dataset.id);else if(el.dataset.ph){const[r,of]=el.dataset.ph.split(':');personForm(null,{rolle:r,of})}else if(el.dataset.story)storyQuick(el.dataset.story);else if(el.dataset.ort)ortSheet(el.dataset.ort)}
+function tapNode(el){if(el.dataset.id)quick(el.dataset.id);else if(el.dataset.ph&&bearbeiten()){const[r,of]=el.dataset.ph.split(':');personForm(null,{rolle:r,of})}else if(el.dataset.story)storyQuick(el.dataset.story);else if(el.dataset.ort)ortSheet(el.dataset.ort)}
 
 /* ---------- Stammbaum-Layout ----------
  Das Layout rechnet in "Zeilen" (Generation) und "Breite" (Querachse). Stehend: Zeile = y, Breite = x.
@@ -164,11 +164,11 @@ VIEWS.baum=id=>{hdr('Stammbaum',infoBtn);
  const fan=S.tview==='fan',fp=FOCUS.id&&P.get(FOCUS.id),side=S.tview==='seitlich';
  const bar=`<button class="fab" data-act="tmenu">${ic('menu','s')}Ansicht</button>${fp?`<button class="fab focus" data-act="unfocus">${FOCUS.mode==='desc'?'Nachfahren':'Vorfahren'} von ${esc(fp.vorname||nm(fp))} ${ic('close','s')}</button>`:''}`;
  $('#main').innerHTML=stageHTML(bar);
- const svg=$('#cv'),g=$('#cg'),key=`baum:${S.tview}:${FOCUS.mode}:${FOCUS.id||''}:${fan?S.fanGen:S.coll+''+S.spouses+S.gaps+(side&&S.time)+S.treeGen+S.collapsed.join()}`;
+ const svg=$('#cv'),g=$('#cg'),key=`baum:${S.tview}:${FOCUS.mode}:${FOCUS.id||''}:${fan?S.fanGen:S.coll+''+S.spouses+S.gaps+bearbeiten()+(side&&S.time)+S.treeGen+S.collapsed.join()}`;
  PZ=panzoom(svg,g,tapNode,key);
  if(fan){g.innerHTML=fanSVG(fp?fp.id:ausgang(),S.fanGen);$('#fbar').textContent='';PZ.bounds();if(!PZ.restore())PZ.fit();return}
  const root=fp?fp.id:ausgang();
- LAYOUT=layoutFamily(root,{coll:fp?false:S.coll,spouses:FOCUS.mode==='desc'?true:S.spouses,gaps:S.gaps,mode:FOCUS.mode==='desc'?'desc':'anc',kek:kekFrom(root),w:side?CH:CW,gap:side?12:14,maxGen:S.treeGen,collapsed:new Set(S.collapsed)});
+ LAYOUT=layoutFamily(root,{coll:fp?false:S.coll,spouses:FOCUS.mode==='desc'?true:S.spouses,gaps:S.gaps&&bearbeiten(),mode:FOCUS.mode==='desc'?'desc':'anc',kek:kekFrom(root),w:side?CH:CW,gap:side?12:14,maxGen:S.treeGen,collapsed:new Set(S.collapsed)});
  positions(LAYOUT,{orient:side?'h':'v',time:side&&S.time});
  g.innerHTML=treeSVG(LAYOUT,fp?fp.id:null);PZ.bounds();
  $('#fbar').textContent=`${LAYOUT.nodes.filter(n=>n.id).length} Personen${LAYOUT.time?', nach Geburtsjahr':''}`;
@@ -188,7 +188,7 @@ function fanSVG(rootId,Gn){const K=kekFrom(rootId),byK=new Map();for(const[id,k]
     const l1=radial?cut(p.vorname||'?',gg>=6?13:9):cut(p.vorname||'?',gg<=3?13:10),l2=radial?(gg>=6?cut(p.nachname||'',13):''):cut(p.nachname||'',gg<=3?13:10);
     const yrs=gg<=4||gg>=6?fy(p.geb):'';const lines=[l1,l2,yrs].filter(Boolean);const off=-(lines.length-1)*fs*.6;
     s+=`<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) rotate(${rot.toFixed(1)})">${lines.map((t,j)=>`<text class="ft" y="${(off+j*fs*1.2+fs*.35).toFixed(1)}" text-anchor="middle" font-size="${j===2?fs-1.5:fs}" ${j===0?'font-weight="800"':''} ${j===2?'opacity=".7"':''}>${esc(t)}</text>`).join('')}</g>`}
-   else{const child=byK.get(k>>1);s+=`<path class="sec gap" ${child&&S.gaps?`data-ph="${k%2?'mutter':'vater'}:${child.id}"`:''} d="${sector(r,r2,a1,a2)}"/>`}}
+   else{const child=byK.get(k>>1);s+=`<path class="sec gap" ${child&&S.gaps&&bearbeiten()?`data-ph="${k%2?'mutter':'vater'}:${child.id}"`:''} d="${sector(r,r2,a1,a2)}"/>`}}
   r=r2}
  return s}
 const fanR=Gn=>{const W=[0,58,66,66,64,58,96,96,90,90];let r=0;for(let g=1;g<=Gn;g++)r+=W[g]||88;return r};
@@ -201,7 +201,7 @@ function menuHTML(){const v=S.tview,fan=v==='fan';
  ${v==='seitlich'?sw('time','Nach Geburtsjahr anordnen','Abstände entsprechen den Jahren, fehlende werden geschätzt'):''}</div>
  ${fan?`<div class="opt"><h4>Generationen</h4><div class="seg"><button data-act="fanGen" data-d="-1" aria-label="Weniger">${ic('minus','s')}</button><span>${S.fanGen}</span><button data-act="fanGen" data-d="1" aria-label="Mehr">${ic('plus','s')}</button></div></div>`
  :`<div class="opt"><h4>Wer wird gezeigt?</h4><div class="seg"><button class="${S.coll?'on':''}" data-act="setColl" data-v="1">Ganze Familie</button><button class="${!S.coll?'on':''}" data-act="setColl" data-v="0">Nur Vorfahren</button></div>
- ${S.coll?sw('spouses','Ehepartner zeigen','auch angeheiratete, zweite Ehen und Stiefverwandte'):''}${sw('gaps','Lücken zeigen','gestrichelte Felder für fehlende Eltern')}</div>
+ ${S.coll?sw('spouses','Ehepartner zeigen','auch angeheiratete, zweite Ehen und Stiefverwandte'):''}${bearbeiten()?sw('gaps','Lücken zeigen','gestrichelte Felder für fehlende Eltern'):''}</div>
  <div class="opt"><h4>Generationen</h4><div class="seg"><button data-act="treeGen" data-d="-1" aria-label="Weniger">${ic('minus','s')}</button><span>${S.treeGen?S.treeGen:'alle'}</span><button data-act="treeGen" data-d="1" aria-label="Mehr">${ic('plus','s')}</button></div>
  ${S.collapsed.length?`<button class="btn sm ghost" data-act="unfoldAll">${S.collapsed.length} eingeklappte Stränge aufklappen</button>`:'<small>Einzelne Stränge: Person antippen → „Vorfahren einklappen“.</small>'}</div>`}
  <div class="stack">${FOCUS.id?`<button class="btn wide" data-act="unfocus">${ic('close','s')} Zurück zur ganzen Familie</button>`:''}<button class="btn wide" data-act="shareImg">${ic('share','s')} Als Bild teilen</button></div>`}

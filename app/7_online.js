@@ -139,7 +139,7 @@ ACT.online=()=>{const d=ghDefaults(),g=GH||{};
  <div class="btns"><button class="btn ghost" data-act="close">Abbrechen</button><button class="btn pri" data-o="verbinden">Verbinden</button></div>`}`);
  s.addEventListener('click',async e=>{const o=e.target.closest('[data-o]')?.dataset.o;if(!o)return;
   if(o==='jetzt'){closeSheet();syncUp()}
-  if(o==='aus'){if(!await ask({title:'Token entfernen?',text:'Die Daten bleiben auf diesem Gerät. Bearbeitungen werden dann nicht mehr online gespeichert.',ok:'Entfernen',danger:true}))return;GH=null;localStorage.removeItem(GKEY);toast('Token entfernt');rerender()}
+  if(o==='aus'){if(!await ask({title:'Token entfernen?',text:'Die Daten bleiben auf diesem Gerät. Bearbeitungen werden dann nicht mehr online gespeichert.',ok:'Entfernen',danger:true}))return;GH=null;localStorage.removeItem(GKEY);modusKlasse();toast('Token entfernt');rerender()}
   if(o==='pw'){closeSheet();const r=await neuesPasswort('Neues Familien-Passwort','Geräte, die schon entsperrt sind, behalten den Zugang. Neue Geräte brauchen das neue Passwort.');if(!r)return;
    try{status('Speichert …');const dek=SY.dek||await DB.get('kv','dek');await ghCommit([['data/zugang.json',enc8({format:'stammbaum-zugang',v:1,familie:await wrapDek(dek,r)})]],'Passwort geändert');status('Passwort geändert ✓','ok')}catch(x){status('Nicht geändert: '+x.message,'err')}}
   if(o==='verbinden'){const v={};$$('input',s).forEach(i=>v[i.name]=i.value.replace(/[\s​-‍﻿]/g,''));if(!v.owner||!v.repo||!v.token)return toast('Bitte alle Felder ausfüllen');
@@ -150,13 +150,13 @@ async function neuesPasswort(title,text){const r=await ask({title,text,fields:[{
  if(!r)return null;if(r.a.length<10){toast('Bitte ein längeres Passwort (mind. 10 Zeichen)');return null}if(r.a!==r.b){toast('Passwörter stimmen nicht überein');return null}return r.a}
 async function einrichten(){let z;try{z=await lesenJson('data/zugang.json')}catch(e){toast(e.message,6000);GH=null;return}
  if(z){SY.dek=null;await DB.del('kv','dek');if(!await dekHolen('Familien-Passwort')){GH=null;return}
-  localStorage.setItem(GKEY,JSON.stringify(GH));toast('Verbunden');SY.busy=false;
+  localStorage.setItem(GKEY,JSON.stringify(GH));modusKlasse();toast('Verbunden');SY.busy=false;
   const st=await lesenJson('data/stand.json');if(st&&!(D.meta.stand&&!D.meta.demo&&st.stand<=D.meta.stand)){await syncDown(false)}else if(!D.meta.demo)planSync();rerender();return}
  if(D.meta.demo){await ask({title:'Erst die eigenen Daten öffnen',text:'Im Moment ist die Beispielfamilie geladen. Bitte zuerst unter Info → Daten pflegen → „Datei öffnen“ deine Sicherung aus der alten App öffnen, dann erneut verbinden.',ok:'OK'});GH=null;return}
  const pw=await neuesPasswort('Familien-Passwort festlegen','Damit öffnet die Familie die Daten – einmal pro Gerät.');if(!pw){GH=null;return}
  const dek=rnd(32);status('Richtet ein …');
  try{await ghCommit([['data/zugang.json',enc8({format:'stammbaum-zugang',v:1,familie:await wrapDek(dek,pw)})]],'Zugang eingerichtet')}catch(e){status('Nicht eingerichtet: '+e.message,'err');GH=null;return}
- SY.dek=dek;await DB.put('kv','dek',dek);await DB.del('kv','medienIdx');localStorage.setItem(GKEY,JSON.stringify(GH));await syncUp();rerender()}
+ SY.dek=dek;await DB.put('kv','dek',dek);await DB.del('kv','medienIdx');localStorage.setItem(GKEY,JSON.stringify(GH));modusKlasse();await syncUp();rerender()}
 
 /* Automatisch aktuell */
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-SY.last>30000)syncDown(false);
