@@ -158,7 +158,7 @@ function treeSVG(L,focusId){let s='';const pos=L.placed;
 
 /* ---------- Stammbaum-Ansicht ---------- */
 VIEWS.baum=id=>{hdr('Stammbaum',infoBtn);
- if(!D.meta.proband){$('#main').innerHTML=`<p class="empty">Noch keine Personen. <button class="btn pri" data-act="newPerson">Erste Person anlegen</button></p>`;return}
+ if(!ausgang()){$('#main').innerHTML=`<p class="empty">Noch keine Personen. <button class="btn pri" data-act="newPerson">Erste Person anlegen</button></p>`;return}
  if(FOCUS.id&&!P.has(FOCUS.id))FOCUS={mode:'all'};
  if(id&&P.has(id))PENDING=id;
  const fan=S.tview==='fan',fp=FOCUS.id&&P.get(FOCUS.id),side=S.tview==='seitlich';
@@ -166,8 +166,8 @@ VIEWS.baum=id=>{hdr('Stammbaum',infoBtn);
  $('#main').innerHTML=stageHTML(bar);
  const svg=$('#cv'),g=$('#cg'),key=`baum:${S.tview}:${FOCUS.mode}:${FOCUS.id||''}:${fan?S.fanGen:S.coll+''+S.spouses+S.gaps+(side&&S.time)+S.treeGen+S.collapsed.join()}`;
  PZ=panzoom(svg,g,tapNode,key);
- if(fan){g.innerHTML=fanSVG(fp?fp.id:D.meta.proband,S.fanGen);$('#fbar').textContent='';PZ.bounds();if(!PZ.restore())PZ.fit();return}
- const root=fp?fp.id:D.meta.proband;
+ if(fan){g.innerHTML=fanSVG(fp?fp.id:ausgang(),S.fanGen);$('#fbar').textContent='';PZ.bounds();if(!PZ.restore())PZ.fit();return}
+ const root=fp?fp.id:ausgang();
  LAYOUT=layoutFamily(root,{coll:fp?false:S.coll,spouses:FOCUS.mode==='desc'?true:S.spouses,gaps:S.gaps,mode:FOCUS.mode==='desc'?'desc':'anc',kek:kekFrom(root),w:side?CH:CW,gap:side?12:14,maxGen:S.treeGen,collapsed:new Set(S.collapsed)});
  positions(LAYOUT,{orient:side?'h':'v',time:side&&S.time});
  g.innerHTML=treeSVG(LAYOUT,fp?fp.id:null);PZ.bounds();

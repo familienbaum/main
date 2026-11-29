@@ -50,7 +50,7 @@ VIEWS.info=()=>{hdr('Info & Daten');const m=D.meta,mc=modCount();
  <label>Ausgangsperson für die Nummern<select data-meta="proband">${personOpts(m.proband)}</select><small>Eines der Geschwister – alle Geschwister bekommen 1a, 1b, 1c …</small></label>
  <label>Geschichte zum Wappen<select data-meta="wappenStory"><option value="">–</option>${D.geschichten.map(g=>`<option value="${g.id}" ${g.id===m.wappenStory?'selected':''}>${esc(g.titel)}</option>`).join('')}</select></label>
  <button class="btn wide" data-act="wappen">${ic('shield','s')} Wappen ${m.wappen?'ändern':'hinzufügen'}</button></div></section>
- <section class="card"><h3>Anzeige</h3><div class="stack"><div class="opt" style="margin:4px 0"><h4>Design</h4>${seg('theme',[['light','Hell'],['dark','Dunkel']])}</div><div class="opt" style="margin:4px 0"><h4>Startseite</h4>${seg('start',[['start','Übersicht'],['baum','Stammbaum']])}</div>
+ <section class="card"><h3>Anzeige</h3><div class="stack"><div class="form">${ichBinFeld()}</div><div class="opt" style="margin:4px 0"><h4>Design</h4>${seg('theme',[['light','Hell'],['dark','Dunkel']])}</div><div class="opt" style="margin:4px 0"><h4>Startseite</h4>${seg('start',[['start','Übersicht'],['baum','Stammbaum']])}</div>
  <label class="sw"><span>Ausgeblendete zeigen</span><input type="checkbox" data-tg="hidden" ${S.hidden?'checked':''}></label></div></section>
  <details class="card"><summary>Wie sicher ist das?</summary><div><ul class="use">
  <li>Die App selbst (Programmcode) ist öffentlich, enthält aber keine Familiendaten.</li>
@@ -170,7 +170,7 @@ function printHeft(o){const ok=p=>p&&vis(p.id)&&(o.priv||!p.privat);const m=D.me
  const row=p=>`<tr><td>${esc(NUM.get(p.id)||'')}</td><td><b>${esc(nm(p))}</b>${p.geburtsname?`<br><small>geb. ${esc(p.geburtsname)}</small>`:''}</td><td>${esc([p.geb,p.gebOrt].filter(Boolean).join(', '))}</td><td>${esc([p.tod,p.todOrt].filter(Boolean).join(', '))}</td><td>${esc(p.beruf||'')}</td></tr>`;
  const thead='<thead><tr><th>Nr.</th><th>Name</th><th>Geboren</th><th>Gestorben</th><th>Beruf</th></tr></thead>';
  h+=`<section class="pg title">${m.wappen&&MEDIA.has(m.wappen)?`<img src="${murl(m.wappen)}" alt="">`:''}<h1>${esc(m.titel||'Unsere Familie')}</h1>${m.untertitel?`<p>${esc(m.untertitel)}</p>`:''}<p class="st">Stand: ${new Date().toLocaleDateString('de-DE',{month:'long',year:'numeric'})}</p></section>`;
- if(o.fan){const G=Math.min(S.fanGen,7),R=fanR(G)+6;h+=`<section class="pg"><h2>Vorfahren im Überblick</h2><svg viewBox="${-R} ${-R} ${2*R} ${R+8}" class="pfan">${fanSVG(D.meta.proband,G)}</svg></section>`}
+ if(o.fan){const G=Math.min(S.fanGen,7),R=fanR(G)+6;h+=`<section class="pg"><h2>Vorfahren im Überblick</h2><svg viewBox="${-R} ${-R} ${2*R} ${R+8}" class="pfan">${fanSVG(ausgang(),G)}</svg></section>`}
  if(o.ahnen){const by=new Map();for(const[id,k]of KEK){const p=P.get(id);if(!ok(p))continue;const g=gen(k);if(!by.has(g))by.set(g,[]);by.get(g).push([k,p])}
   const sib=[...SIBS].map(id=>P.get(id)).filter(ok).sort((a,b)=>numSort(a.id,b.id));
   h+=`<section class="pg"><h2>Ahnenliste</h2>`;

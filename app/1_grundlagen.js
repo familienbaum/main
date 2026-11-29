@@ -53,12 +53,14 @@ const word=(g,m,w,d)=>g==='w'?w:g==='m'?m:d;
 function kekRel(k){if(k===1)return'Geschwister';const g=gen(k),m=k%2===0;if(g===2)return m?'Vater':'Mutter';
  const base=m?'großvater':'großmutter';const t=g===3?'G'+base.slice(1):g===4?'Ur'+base:g===5?'Urur'+base:`${g-3}× Ur${base}`;return `${t} ${sideOf(k)}`}
 const LET=i=>i<26?String.fromCharCode(97+i):'z'+LET(i-25);
+/* Ausgangsperson: „Ich bin …“ dieses Geräts, sonst die der Familie (Nummern, Bezeichnungen, Baum) */
+function ausgang(){return S.ichBin&&P.has(S.ichBin)?S.ichBin:D.meta.proband}
 function index(){P=new Map(D.personen.map(p=>[p.id,p]));G=new Map(D.geschichten.map(g=>[g.id,g]));KIDS=new Map();D.fakten=D.fakten||[];
  for(const p of D.personen)for(const par of[p.vater,p.mutter])if(par&&P.has(par)){if(!KIDS.has(par))KIDS.set(par,[]);KIDS.get(par).push(p.id)}
  for(const v of KIDS.values())v.sort(byBirth);
  if(!P.has(D.meta.proband))D.meta.proband=D.personen[0]?D.personen[0].id:null;
- KEK=kekFrom(D.meta.proband);NUM=new Map();LONG=new Map();REL=new Map();SIBS=new Set();if(!D.meta.proband)return;
- const vn=id=>P.get(id).vorname||nm(P.get(id)),pr=D.meta.proband;
+ const pr=ausgang();KEK=kekFrom(pr);NUM=new Map();LONG=new Map();REL=new Map();SIBS=new Set();if(!pr)return;
+ const vn=id=>P.get(id).vorname||nm(P.get(id));
  const sps=(id,base)=>(P.get(id).partner||[]).forEach((s,i)=>{if(P.has(s)&&!NUM.has(s)&&!KEK.has(s)){NUM.set(s,base+'+'.repeat(i+1));REL.set(s,`Partner/in von ${vn(id)}`)}});
  const desc=(id,num,lab)=>{NUM.set(id,num);if(lab)REL.set(id,lab);sps(id,num);(KIDS.get(id)||[]).forEach((c,i)=>{if(!NUM.has(c)&&!KEK.has(c))desc(c,num+LET(i),`Kind von ${vn(id)}`)})};
  /* Halbverwandte: Kind der direkten Person m aus einer anderen Verbindung → m_a (z. B. 4_a) */
