@@ -86,6 +86,7 @@ def warte(pg, js, ms=15000): pg.wait_for_function(js, timeout=ms)
 
 def online(pg):
     pg.evaluate("location.hash='#info'"); pg.wait_for_timeout(300)
+    if pg.evaluate("document.body.classList.contains('ansehen')"): pg.click('[data-modus]'); pg.wait_for_timeout(300)
     pg.evaluate("document.querySelectorAll('details').forEach(d=>d.open=true)"); pg.click('[data-act="online"]')
 
 def personen(pg): return pg.evaluate('D.personen.length')
@@ -159,6 +160,24 @@ def main():
             check('Bilder anzeigbar', F.evaluate("[...MEDIA.values()].some(m=>(m.src||'').startsWith('data:image'))"))
             F.evaluate("location.hash='#baum'"); F.wait_for_timeout(600); F.screenshot(path=f'{OUT}/ipad-familie-baum.png')
             check('Familie: keine Fehler', not F.fehler, F.fehler)
+            print('3b. Nur ansehen (Familie)')
+            check('Familie startet im Ansehen-Modus', F.evaluate("document.body.classList.contains('ansehen')"))
+            pid = F.evaluate('D.personen[0].id')
+            F.evaluate(f"location.hash='#person/{pid}'"); F.wait_for_timeout(500)
+            check('Profil: kein Bearbeiten-Knopf sichtbar', F.locator('[data-act="editPerson"]:visible').count() == 0)
+            F.evaluate(f"ACT.pmenu({{id:'{pid}'}})"); F.wait_for_timeout(200)
+            check('Menü: nur „Das bin ich“ sichtbar', F.locator('.sheet [data-act="ichBin"]:visible').count() == 1 and F.locator('.sheet [data-act="delPerson"]:visible').count() == 0)
+            F.evaluate('closeSheet()'); F.wait_for_timeout(200)
+            F.evaluate(f"ACT.editPerson({{id:'{pid}'}})"); F.wait_for_timeout(300)
+            check('Bearbeiten-Aktion gesperrt', F.locator('.sheet input[name]:visible').count() == 0)
+            F.evaluate("location.hash='#baum'"); F.wait_for_timeout(500)
+            check('Baum: keine Lücken-Felder', F.evaluate("document.querySelectorAll('[data-ph]').length") == 0)
+            F.evaluate("location.hash='#info'"); F.wait_for_timeout(300)
+            check('Info: Daten pflegen und Familie verborgen', F.locator('.nur-bearbeiten:visible').count() == 0)
+            F.click('[data-modus]'); F.wait_for_timeout(300)
+            check('Bearbeiten einschaltbar', not F.evaluate("document.body.classList.contains('ansehen')") and F.locator('.nur-bearbeiten:visible').count() > 0)
+            F.click('[data-modus]'); F.wait_for_timeout(300)
+            check('Admin startet im Bearbeiten-Modus', not A.evaluate("document.body.classList.contains('ansehen')"))
 
             print('4. Admin ändert → Familie automatisch aktuell')
             stand1 = json.loads(REPO['data/stand.json'])['stand']
